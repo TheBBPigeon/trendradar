@@ -135,6 +135,7 @@ xcodebuild -project TopicRadar.xcodeproj -scheme TopicRadarUITests \
 - 草稿保存在本机 `Application Support/TopicRadar/drafts.json`（JSON 文件，非 SwiftData），不会上传。
 - 领域词按标题、UP、分区、标签做字面包含匹配，不做语义理解。
 - 远程 loader 串行拉 manifest 与单个 bundle，无持久化远程缓存 / ETag；远程不可达时回退到内置种子，可离线使用。
+- 验证时本机系统 DNS 对 `tjutrendradar.space` 间歇不解析；直连 Cloudflare 边缘的证书、v2 manifest 和 bundle 哈希已通过。DNS 失败时 App 会自动回退本地种子；换网和真机上的远程首屏仍需复测。
 - 分数是当前样本内的相对排序，不是流量预测；不做爆款概率承诺。
 
 ## 许可与引用
