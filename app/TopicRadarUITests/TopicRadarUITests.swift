@@ -5,6 +5,12 @@ final class TopicRadarUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    private func localApp() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["TOPICRADAR_FORCE_LOCAL_SEED"] = "1"
+        return app
+    }
+
     private func shot(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
@@ -20,7 +26,7 @@ final class TopicRadarUITests: XCTestCase {
     }
 
     func testFeedStatsDraftsScreens() throws {
-        let app = XCUIApplication()
+        let app = localApp()
         app.launchArguments += ["-uiTestingReset"]
         app.launch()
 
@@ -39,7 +45,7 @@ final class TopicRadarUITests: XCTestCase {
     }
 
     func testVideoDetailAndDraftScoringFlow() throws {
-        let app = XCUIApplication()
+        let app = localApp()
         app.launchArguments += ["-uiTestingReset"]
         app.launch()
 
@@ -103,7 +109,7 @@ final class TopicRadarUITests: XCTestCase {
 
 
     func testTimelineInfoAndTagDetailScreens() throws {
-        let app = XCUIApplication()
+        let app = localApp()
         app.launchArguments += ["-uiTestingReset"]
         app.launch()
 
@@ -142,14 +148,15 @@ final class TopicRadarUITests: XCTestCase {
 
 
     func testRemoteStaticRouteLoadsManifest() throws {
-        let fixtureURL = URL(string: "http://127.0.0.1:8765/manifest.json")!
+        let remoteBase = ProcessInfo.processInfo.environment["TOPICRADAR_REMOTE_TEST_URL"] ?? "http://127.0.0.1:8765"
+        let fixtureURL = URL(string: "\(remoteBase)/manifest.json")!
         guard (try? Data(contentsOf: fixtureURL)) != nil else {
             throw XCTSkip("Start the fixture server first: python3 scripts/export_dev_remote.py && python3 -m http.server 8765 --bind 127.0.0.1 --directory dist")
         }
 
         let app = XCUIApplication()
         app.launchArguments += ["-uiTestingReset"]
-        app.launchEnvironment["TOPICRADAR_REMOTE_BASE_URL"] = "http://127.0.0.1:8765"
+        app.launchEnvironment["TOPICRADAR_REMOTE_BASE_URL"] = remoteBase
         app.launch()
 
         XCTAssertTrue(app.staticTexts["今天，拍什么？"].waitForExistence(timeout: 30), "Remote route did not load feed")
@@ -165,7 +172,7 @@ final class TopicRadarUITests: XCTestCase {
 
 
     func testSearchAndTimelineForPersistentVideo() throws {
-        let app = XCUIApplication()
+        let app = localApp()
         app.launchArguments += ["-uiTestingReset"]
         app.launch()
         XCTAssertTrue(app.staticTexts["今天，拍什么？"].waitForExistence(timeout: 30))
@@ -187,7 +194,7 @@ final class TopicRadarUITests: XCTestCase {
     }
 
     func testInfoPageHoldsMethodAndBoundaryCopy() throws {
-        let app = XCUIApplication()
+        let app = localApp()
         app.launchArguments += ["-uiTestingReset"]
         app.launch()
 

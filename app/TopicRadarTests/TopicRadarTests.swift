@@ -100,4 +100,26 @@ final class TopicRadarTests: XCTestCase {
         XCTAssertGreaterThan(result?.confidence ?? 0, 0)
         XCTAssertEqual(result?.probabilities.count, 6)
     }
+
+    func testRouteDefaultsToRemoteAndSupportsExplicitOverrides() throws {
+        let remote = try XCTUnwrap(URL(string: "https://tjutrendradar.space"))
+        let fixture = try XCTUnwrap(URL(string: "http://127.0.0.1:8765"))
+
+        XCTAssertEqual(AppConfig.resolve(environment: [:]), .remote(baseURL: remote))
+        XCTAssertEqual(
+            AppConfig.resolve(environment: ["TOPICRADAR_REMOTE_BASE_URL": fixture.absoluteString]),
+            .remote(baseURL: fixture)
+        )
+        XCTAssertEqual(
+            AppConfig.resolve(environment: ["TOPICRADAR_FORCE_LOCAL_SEED": "1"]),
+            .localSeed
+        )
+        XCTAssertEqual(
+            AppConfig.resolve(environment: [
+                "TOPICRADAR_FORCE_LOCAL_SEED": "1",
+                "TOPICRADAR_REMOTE_BASE_URL": fixture.absoluteString,
+            ]),
+            .localSeed
+        )
+    }
 }

@@ -12,9 +12,9 @@
 | 项目 | 状态 |
 |---|---|
 | 本地 MVP | 已完成，可离线运行和演示 |
-| 默认数据 | 8 份真实 B 站热门历史快照，最新快照 639 条 |
-| 远程路由 | 已实现并验证 schema 2 `manifest.json → seed_bundle.json`；默认仍为本地种子 |
-| 静态数据 | `data` 分支已更新为 v2 静态包；远端 Worker 需重新推送部署，当前网络对 `workers.dev` 的 HTTPS 握手仍会被阻断 |
+| 默认数据 | 远程 `https://tjutrendradar.space` 的 v2 静态包；失败时回退到内置的 8 份真实 B 站热门快照 |
+| 远程路由 | 默认使用远程；线上为 schema 2 `manifest.json → seed_bundle.json` |
+| 静态数据 | `data` 分支已推送并部署为 v2 静态包；自定义域名 HTTPS 内容与 SHA-256 已验证 |
 | 尚未完成 | Windows 采集器、真实热词榜、长周期校准、真机适配 |
 
 App 有三个 Tab：
@@ -53,7 +53,11 @@ MVP 只做 B 站，不接抖音、YouTube、小红书或微博；不抓评论、
 
 ## 数据路由与静态发布
 
-路由定义在 [AppConfig.swift](app/TopicRadar/App/AppConfig.swift)：默认 `.localSeed`，可切到 `.remote(baseURL:)`，也可用启动环境变量 `TOPICRADAR_REMOTE_BASE_URL` 测试。
+路由定义在 [AppConfig.swift](app/TopicRadar/App/AppConfig.swift)：默认 `.remote(baseURL:)`，指向 `https://tjutrendradar.space`。
+
+- `TOPICRADAR_REMOTE_BASE_URL=https://...`：指向本地 fixture 或 staging 主机；
+- `TOPICRADAR_FORCE_LOCAL_SEED=1`：强制使用内置离线种子（UI 本地测试和离线演练）；
+- 远程加载失败时不崩溃，回退到内置种子并保留失败原因。
 
 ```text
 <baseURL>/manifest.json
@@ -75,10 +79,10 @@ MVP 只做 B 站，不接抖音、YouTube、小红书或微博；不抓评论、
 
 当前实测状态：
 
-- **本地 fixture**：`python3 scripts/export_dev_remote.py` 生成 `dist/`，App 远程路由已通过 UI 测试。
-- **`data` 分支**：orphan 分支，只放 `manifest.json`、`v/<sha256>/seed_bundle.json`、`_headers`、`index.html`、`README.md`，与当前 App 的 schema 2 对齐。
-- **Worker 端点**：`https://trendradar.3422289296.workers.dev`。当前网络对 `workers.dev` 的 HTTPS 握手会被重置；远端若仍是旧包，需要推送新的 `data` 分支并重新部署后再验证。
-- **Cloudflare Pages 备选**：若从仓库的 `data` 分支部署，使用 Framework None、Build command 留空、Build output directory `/`。
+- **生产域名**：`https://tjutrendradar.space`。2026-12-27 验证：证书有效，`manifest.json` 为 schema 2；bundle 3,291,727 字节、SHA-256 `7c140119dfad1c9ba9ad89041a180751e6c768d9744a1968fd2f3be2fb340def`，与 App 内置种子一致；响应带 HSTS、CSP、nosniff 与 frame-deny。
+- **`data` 分支**：orphan 分支，只放 `manifest.json`、`v/<sha256>/seed_bundle.json`、`_headers`、`index.html`、`README.md`，与当前 App 的 schema 2 对齐；推送到 `data` 会触发静态站点自动部署。
+- **本地 fixture**：`python3 scripts/export_dev_remote.py` 生成 `dist/`，App 远程路由通过 UI 测试，覆盖 schema 2 加载路径。
+- **Cloudflare Pages**：从 `data` 分支部署时 Framework None、Build command 留空、Build output directory `/`。
 
 iOS ATS 保持默认，仅保留本地网络测试例外；没有开启任意 HTTP。
 
@@ -96,7 +100,7 @@ iOS ATS 保持默认，仅保留本地网络测试例外；没有开启任意 HT
 
 2026-12-27，iPhone 16 / iOS 18 模拟器：
 
-- 单元测试 **20/20 通过**：原有 8 项功能测试，以及 12 项对抗测试（重复 `bvid`、极端数值、URL 白名单、跨端口 / 跨域重定向、超大响应、校验和与大小不符、错误 schema / `dataAt` / bundle 路径）。
+- 单元测试 **21/21 通过**：9 项功能测试（含默认远程路由和显式覆盖），以及 12 项对抗测试（重复 `bvid`、极端数值、URL 白名单、跨端口 / 跨域重定向、超大响应、校验和与大小不符、错误 schema / `dataAt` / bundle 路径）。
 - UI 测试 **6/6 通过**：三 Tab、详情、草稿保存 / 复评、分享卡、标签详情、说明页、搜索、时间线、远程路由。
 
 ```bash
@@ -130,7 +134,7 @@ xcodebuild -project TopicRadar.xcodeproj -scheme TopicRadarUITests \
 - hotwords 未接入；界面没有热词榜。
 - 草稿保存在本机 `Application Support/TopicRadar/drafts.json`（JSON 文件，非 SwiftData），不会上传。
 - 领域词按标题、UP、分区、标签做字面包含匹配，不做语义理解。
-- 远程 loader 串行拉 manifest 与单个 bundle，无持久化远程缓存 / ETag；本地种子可离线。
+- 远程 loader 串行拉 manifest 与单个 bundle，无持久化远程缓存 / ETag；远程不可达时回退到内置种子，可离线使用。
 - 分数是当前样本内的相对排序，不是流量预测；不做爆款概率承诺。
 
 ## 许可与引用

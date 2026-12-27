@@ -2,28 +2,33 @@ import Foundation
 
 /// Where the app gets its data.
 ///
-/// While developing we use the real Bilibili snapshots that were pulled from
-/// GitHub and bundled as `seed_bundle.json`.
-///
-/// When the Windows collector + static host is ready, change `route` to
-/// `.remote(baseURL: URL(string: "https://<project>.pages.dev")!)`.
+/// The app loads the verified static package from the TopicRadar data
+/// endpoint by default. The bundled seed of real Bilibili snapshots remains
+/// available both as an offline fallback and for deterministic UI tests.
 enum AppRoute: Equatable {
     case localSeed
     case remote(baseURL: URL)
 }
 
 enum AppConfig {
-    /// To be switched when the data host is ready. A launch environment
-    /// variable is also supported for testing without editing source:
-    /// `TOPICRADAR_REMOTE_BASE_URL=https://...` on the Scheme.
-    static let route: AppRoute = {
-        if let raw = ProcessInfo.processInfo.environment["TOPICRADAR_REMOTE_BASE_URL"],
+    static let defaultRemoteBaseURL = URL(string: "https://tjutrendradar.space")!
+
+    /// Launch environment overrides:
+    /// - `TOPICRADAR_FORCE_LOCAL_SEED=1` forces the bundled offline seed.
+    /// - `TOPICRADAR_REMOTE_BASE_URL=https://...` points at a fixture or staging host.
+    static let route: AppRoute = resolve(environment: ProcessInfo.processInfo.environment)
+
+    static func resolve(environment: [String: String]) -> AppRoute {
+        if environment["TOPICRADAR_FORCE_LOCAL_SEED"] == "1" {
+            return .localSeed
+        }
+        if let raw = environment["TOPICRADAR_REMOTE_BASE_URL"],
            !raw.isEmpty,
            let url = URL(string: raw) {
             return .remote(baseURL: url)
         }
-        return .localSeed
-    }()
+        return .remote(baseURL: defaultRemoteBaseURL)
+    }
 
     static let defaultDomainTerms = ["AI", "学习", "大学生"]
 
