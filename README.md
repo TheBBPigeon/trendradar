@@ -23,6 +23,7 @@ TopicRadar 将每日 B 站热门快照整理为可检索的选题样本：在榜
 | 构建环境 | Xcode 16 · SwiftUI · 无第三方依赖 |
 | 当前数据 | 9 份日级快照，2026-12-19 至 2026-12-27；最新 666 条，中位采样间隔 1444 分钟 |
 | 数据服务 | `https://tjutrendradar.space`（manifest schema 2）；内置种子作为离线回退 |
+| Windows Server 采集 | `server` 分支：每 24 小时采集 B 站热门、标签与热词，落 SQLite 并导出同一 schema 2 静态包 |
 | 已验证环境 | iPhone 16 模拟器 · iOS 18 |
 
 ## 运行
@@ -69,6 +70,12 @@ python3 scripts/export_dev_remote.py         # 生成 manifest schema 2 与 dist
 
 将 `dist/` 内容更新到 `data` 分支并推送后，Cloudflare Pages 会自动部署到 `https://tjutrendradar.space`。运行时加载失败会回退到内置种子，不中断使用。
 
+## Windows Server 采集
+
+`server` 分支提供仅依赖 Python 标准库的 Windows Server 采集器。它定时抓取 B 站公开热门流、视频标签和独立搜索热词，成功后写入 SQLite，并按同一 manifest schema 2 协议生成 `dist/`；失败不会覆盖上一份可用数据。计划任务安装脚本以每日一次（24 小时）注册运行，并可选自动推送 `data` 分支。
+
+部署、任务注册、发布凭据、参数和测试说明见 [server/README.md](server/README.md)。Windows 采集器不参与在线推理；App 仍只读取静态 JSON，并在远程不可达时回退到内置种子。
+
 ## 测试
 
 验证环境：2026-12-27，Xcode 16，iPhone 16 / iOS 18 模拟器。
@@ -105,6 +112,7 @@ data/      原始 B 站快照与标题意图训练集
 docs/      技术说明与界面截图
 models/    CoreML 模型
 scripts/   数据下载、清洗、发布与模型训练脚本
+server/    Windows Server 24 小时采集、SQLite 与静态包发布
 ```
 
 ## 文档
@@ -116,7 +124,7 @@ scripts/   数据下载、清洗、发布与模型训练脚本
 ## 已知限制
 
 - 数据来自 B 站公开热门流的历史采样，不是实时接口，也不是全站排行榜或官方 SLA。
-- 当前版本仅接入视频热门快照；未接入热搜词榜。
+- 当前内置种子与线上包仅包含视频热门快照；`server` 分支采集器会另行写入 `hotwords`，但当前 App 界面尚未展示热搜词榜。
 - 评分仅表示当前样本内的相对表现，不是流量预测或创作结果保证。
 - 领域词按标题、UP、分区和标签做规范化文字匹配，不做语义理解。
 - 草稿、评分历史和领域词仅保存在本机；不提供账号、云同步或多设备同步。

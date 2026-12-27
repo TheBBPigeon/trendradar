@@ -44,6 +44,8 @@ python3 scripts/build_seed.py
 
 App 在读取内置种子或远程 bundle 前还会执行完整的结构校验，具体约束见 [技术说明](../docs/技术说明.md)。
 
+`server` 分支的 Windows Server 采集器首次运行时会幂等导入这 9 份历史快照到本地 SQLite，之后追加每日新快照并导出同一 schema 2 协议；定时任务不会改写本目录的原始种子文件。
+
 ## 标题意图训练集
 
 `title_intent_training.json` 包含 235 条来自上述快照的真实标题，分为 6 类。标签由关键词规则弱标注，不是人工标注。
