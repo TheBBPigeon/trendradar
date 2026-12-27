@@ -1,0 +1,99 @@
+name: TopicRadar
+
+options:
+  bundleIdPrefix: com.thebpigeon
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  developmentLanguage: zh-Hans
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+    TARGETED_DEVICE_FAMILY: "1"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    ENABLE_PREVIEWS: YES
+
+targets:
+  TopicRadar:
+    type: application
+    platform: iOS
+    sources:
+      - path: TopicRadar
+        excludes:
+          - Info.plist
+          - Resources/TitleIntent.mlmodelc
+      - path: TopicRadar/Resources/TitleIntent.mlmodelc
+        buildPhase: resources
+    info:
+      path: TopicRadar/Info.plist
+      properties:
+        CFBundleDisplayName: TopicRadar
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.thebpigeon.topicradar
+        PRODUCT_NAME: TopicRadar
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+
+  TopicRadarUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: TopicRadarUITests
+    dependencies:
+      - target: TopicRadar
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.thebpigeon.topicradar.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: TopicRadar
+
+  TopicRadarTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: TopicRadarTests
+    dependencies:
+      - target: TopicRadar
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.thebpigeon.topicradar.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/TopicRadar.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/TopicRadar"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+schemes:
+  TopicRadar:
+    build:
+      targets:
+        TopicRadar: all
+        TopicRadarTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - TopicRadarTests
+
+  TopicRadarUITests:
+    build:
+      targets:
+        TopicRadar: all
+        TopicRadarUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - TopicRadarUITests

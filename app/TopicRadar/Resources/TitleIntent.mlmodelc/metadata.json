@@ -1,0 +1,59 @@
+[
+  {
+    "shortDescription" : "Six-class Bilibili title intent classifier. Bootstrap labels from rule patterns; bundled in the MVP and not remotely updated.",
+    "metadataOutputVersion" : "3.0",
+    "outputSchema" : [
+      {
+        "isOptional" : "0",
+        "formattedType" : "String",
+        "type" : "String",
+        "name" : "label",
+        "shortDescription" : "Text label"
+      }
+    ],
+    "version" : "1",
+    "modelParameters" : [
+
+    ],
+    "author" : "TopicRadar",
+    "specificationVersion" : 3,
+    "license" : "MIT",
+    "stateSchema" : [
+
+    ],
+    "isUpdatable" : "0",
+    "availability" : {
+      "macOS" : "10.14",
+      "tvOS" : "12.0",
+      "visionOS" : "1.0",
+      "watchOS" : "5.0",
+      "iOS" : "12.0",
+      "macCatalyst" : "12.0"
+    },
+    "modelType" : {
+      "name" : "MLModelType_textClassifier"
+    },
+    "inputSchema" : [
+      {
+        "isOptional" : "0",
+        "formattedType" : "String",
+        "type" : "String",
+        "name" : "text",
+        "shortDescription" : "Input text"
+      }
+    ],
+    "classLabels" : [
+      "教程攻略",
+      "测评避坑",
+      "新闻吃瓜",
+      "情绪故事",
+      "清单盘点",
+      "对比反差"
+    ],
+    "generatedClassName" : "TitleIntent",
+    "userDefinedMetadata" : {
+
+    },
+    "method" : "predict"
+  }
+]

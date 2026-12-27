@@ -7,6 +7,10 @@ build/
 xcuserdata/
 *.xcresult
 
+# Generated local fixture
+app/dist/
+dist/
+
 # Local secrets and server state
 .env
 .env.*
