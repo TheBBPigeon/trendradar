@@ -127,9 +127,14 @@ final class AppModel {
         Array(relatedTagPool.prefix(limit)).map(\.displayName)
     }
 
-    /// Tag "draw": a random sample from the current, sample-backed tag pool.
-    func drawTagNames(limit: Int = 3) -> [String] {
-        Array(relatedTagPool.shuffled().prefix(limit)).map(\.displayName)
+    /// Draws one tag from the current, sample-backed pool that is not already
+    /// selected. Returns nil when every candidate is in `selected`.
+    func drawNewTagName(excluding selected: [String]) -> String? {
+        let excludedKeys = Set(selected.map(TagNormalizer.canonicalKey))
+        return relatedTagPool
+            .filter { !excludedKeys.contains($0.key) }
+            .randomElement()?
+            .displayName
     }
 
     /// Resolve a hand-typed tag to the canonical display spelling when it

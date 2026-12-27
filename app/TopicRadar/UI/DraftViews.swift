@@ -628,14 +628,16 @@ struct DraftEditorView: View {
     }
 
     private func drawTags() {
-        let pool = model.drawTagNames(limit: 3)
-        guard !pool.isEmpty else {
-            errorMessage = "暂无可抽的标签。"
+        guard selectedTags.count < 5 else {
+            errorMessage = "最多添加 5 个标签。"
+            return
+        }
+        guard let drawn = model.drawNewTagName(excluding: selectedTags) else {
+            errorMessage = "没有可添加的新标签。"
             return
         }
         withAnimation(.snappy(duration: 0.22)) {
-            selectedTags = TagNormalizer.deduplicated(pool)
-            errorMessage = nil
+            addTag(drawn)
         }
     }
 

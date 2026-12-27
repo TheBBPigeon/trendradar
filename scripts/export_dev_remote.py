@@ -76,7 +76,7 @@ INDEX_TEMPLATE = """<!doctype html>
 <main>
   <div class="eyebrow">TOPICRADAR · DATA ENDPOINT</div>
   <h1>自媒体热点选题雷达<br>静态数据端点</h1>
-  <p>只读的静态 JSON，供 TopicRadar iOS App 拉取。当前包含 8 份 B 站热门历史快照，不是实时榜，也不是官方全站排名。</p>
+  <p>只读的静态 JSON，供 TopicRadar iOS App 拉取。当前包含 __SNAPSHOT_COUNT__ 份 B 站热门历史快照，不是实时榜，也不是官方全站排名。</p>
   <div class="card">
     <div class="row"><span>数据时间</span><strong class="mono">__DATA_AT__</strong></div>
     <div class="row"><span>快照版本</span><span class="mono">__VERSION__</span></div>
@@ -96,7 +96,7 @@ data origin for the TopicRadar iOS App. It has no application code and no
 credentials.
 
 - Data source: BiliBili-Analyzer `result` branch / Bilibili public popular API
-  (8 daily snapshots, 2026-12-19 to 2026-12-26).
+  (__SNAPSHOT_COUNT__ daily snapshots, __FIRST_DATE__ to __LAST_DATE__).
 - Latest snapshot: `__DATA_AT__`
 - Version: `__VERSION__`
 - Manifest schema: 2
@@ -112,9 +112,8 @@ credentials.
 - Build command: leave blank
 - Build output directory: `/` (the repository root; files are already built)
 
-The App's remote base URL is the Pages origin, e.g.
-`https://<project>.pages.dev`; it fetches `/manifest.json` and then the
-versioned bundle path from that manifest.
+The App's remote base URL is `https://tjutrendradar.space`. It fetches
+`/manifest.json` and then the versioned bundle path from that manifest.
 
 `_headers` sets `manifest.json` to no-cache and versioned files to immutable
 cache. It also sets no-sniff, frame and CSP baseline headers. The version is
@@ -132,7 +131,11 @@ private data here.
 def main() -> None:
     seed_bytes = SEED.read_bytes()
     seed = json.loads(seed_bytes.decode("utf-8"))
-    latest = max(seed["snapshots"], key=lambda item: item["capturedAt"])
+    ordered_snapshots = sorted(seed["snapshots"], key=lambda item: item["capturedAt"])
+    latest = ordered_snapshots[-1]
+    snapshot_count = len(ordered_snapshots)
+    first_date = ordered_snapshots[0]["capturedAt"][:10]
+    last_date = ordered_snapshots[-1]["capturedAt"][:10]
     checksum = hashlib.sha256(seed_bytes).hexdigest()
     version = checksum
     bundle_relative = f"v/{version}/seed_bundle.json"
@@ -162,6 +165,7 @@ def main() -> None:
         INDEX_TEMPLATE.replace("__DATA_AT__", html.escape(str(latest["capturedAt"])))
         .replace("__VERSION__", html.escape(version))
         .replace("__BUNDLE__", html.escape(bundle_relative))
+        .replace("__SNAPSHOT_COUNT__", str(snapshot_count))
     )
     (DIST / "index.html").write_text(index, encoding="utf-8")
 
@@ -172,6 +176,9 @@ def main() -> None:
         .replace("__GENERATED_AT__", generated_at)
         .replace("__BUNDLE_BYTES__", str(len(seed_bytes)))
         .replace("__BUNDLE_SHA256__", checksum)
+        .replace("__SNAPSHOT_COUNT__", str(snapshot_count))
+        .replace("__FIRST_DATE__", first_date)
+        .replace("__LAST_DATE__", last_date)
     )
     (DIST / "README.md").write_text(readme, encoding="utf-8")
 

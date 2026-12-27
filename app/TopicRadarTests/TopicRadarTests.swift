@@ -10,8 +10,8 @@ final class TopicRadarTests: XCTestCase {
     func testSeedBundleLoadsFromAppResources() throws {
         let bundle = try SeedLoader.loadBundled()
         XCTAssertEqual(bundle.schemaVersion, 1)
-        XCTAssertEqual(bundle.snapshots.count, 8)
-        XCTAssertEqual(bundle.snapshots.last?.items.count, 639)
+        XCTAssertEqual(bundle.snapshots.count, 9)
+        XCTAssertEqual(bundle.snapshots.last?.items.count, 666)
         XCTAssertTrue(bundle.source.name.contains("BiliBili-Analyzer"))
         XCTAssertGreaterThan(bundle.intervalMinutes, 0)
 
@@ -29,8 +29,8 @@ final class TopicRadarTests: XCTestCase {
 
     func testAnalysisProducesComparableTrendCounts() throws {
         let analysis = try makeAnalysis()
-        XCTAssertEqual(analysis.latest.items.count, 639)
-        XCTAssertEqual(analysis.videos.count, 639)
+        XCTAssertEqual(analysis.latest.items.count, 666)
+        XCTAssertEqual(analysis.videos.count, 666)
         XCTAssertTrue(analysis.trendComparable)
         XCTAssertGreaterThan(analysis.newCount, 0)
         XCTAssertLessThanOrEqual(analysis.newCount, analysis.videos.count)
@@ -121,5 +121,20 @@ final class TopicRadarTests: XCTestCase {
             ]),
             .localSeed
         )
+    }
+
+    @MainActor
+    func testTagDrawReturnsOneUnselectedTag() throws {
+        let model = AppModel()
+        model.analysis = AnalysisData(bundle: try SeedLoader.loadBundled())
+        let allCandidates = model.suggestedTagNames(limit: 200)
+        XCTAssertGreaterThan(allCandidates.count, 2)
+
+        let remaining = try XCTUnwrap(allCandidates.last)
+        let excluded = Array(allCandidates.dropLast())
+        let drawn = try XCTUnwrap(model.drawNewTagName(excluding: excluded))
+
+        XCTAssertEqual(TagNormalizer.canonicalKey(drawn), TagNormalizer.canonicalKey(remaining))
+        XCTAssertNil(model.drawNewTagName(excluding: allCandidates))
     }
 }

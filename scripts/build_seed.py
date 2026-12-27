@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Build the offline development seed for TopicRadar.
+"""Build the offline MVP seed for TopicRadar.
 
 Source: BlackishGreen33/BiliBili-Analyzer, `result` branch (MIT).
-The eight daily snapshots under data/bilibili_analyzer_snapshots were downloaded
-from https://github.com/BlackishGreen33/BiliBili-Analyzer/tree/result on
-2026-12-27. They cover 2026-12-19 through 2026-12-26.
+The daily snapshots under data/bilibili_analyzer_snapshots were downloaded
+from https://github.com/BlackishGreen33/BiliBili-Analyzer/tree/result.
 
 Usage:
     python3 scripts/build_seed.py
@@ -160,8 +159,8 @@ def build_snapshot(path: Path) -> tuple[dict, datetime]:
 
 def main() -> None:
     paths = sorted(SOURCE_DIR.glob("*.json"))
-    if len(paths) != 8:
-        raise SystemExit(f"expected 8 snapshots, found {len(paths)} in {SOURCE_DIR}")
+    if len(paths) < 2:
+        raise SystemExit(f"need at least 2 snapshots, found {len(paths)} in {SOURCE_DIR}")
 
     built = [build_snapshot(path) for path in paths]
     built.sort(key=lambda pair: pair[1])
@@ -175,6 +174,8 @@ def main() -> None:
     median_gap = int(round(statistics.median(gaps))) if gaps else 1440
 
     counts = [len(snapshot["items"]) for snapshot in snapshots]
+    first_date = captured[0].strftime("%Y-%m-%d")
+    last_date = captured[-1].strftime("%Y-%m-%d")
     bundle = {
         "schemaVersion": 1,
         "rulesVersion": "seed-preview-v0.1",
@@ -185,8 +186,8 @@ def main() -> None:
             "repository": REPOSITORY,
             "license": "MIT（代码仓库）；数据来自 B 站公开热门接口",
             "note": (
-                "2026-12-19 至 2026-12-26 的 8 份日级 B 站热门快照。"
-                "仅作离线开发种子；不是实时榜、不是全站排行榜。"
+                f"{first_date} 至 {last_date} 的 {len(snapshots)} 份日级 B 站热门快照。"
+                "仅作 MVP 离线种子；不是实时榜、不是全站排行榜。"
             ),
         },
         "snapshots": snapshots,

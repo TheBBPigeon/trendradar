@@ -153,8 +153,8 @@ final class SecurityTests: XCTestCase {
 
         let loader = RemoteDataLoader(configuration: config, timeout: 3)
         let loaded = try await loader.load(baseURL: try XCTUnwrap(URL(string: "https://fixture.example")))
-        XCTAssertEqual(loaded.snapshots.last?.items.count, 639)
-        XCTAssertEqual(loaded.snapshots.count, 8)
+        XCTAssertEqual(loaded.snapshots.last?.items.count, 666)
+        XCTAssertEqual(loaded.snapshots.count, 9)
     }
 
     func testRemoteLoaderRejectsChecksumAndSizeMismatch() async throws {

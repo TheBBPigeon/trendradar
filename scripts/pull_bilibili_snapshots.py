@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download the 8 Bilibili-Analyzer snapshots used by the dev seed.
+"""Download the Bilibili-Analyzer snapshots used by the MVP seed.
 
 Source: https://github.com/BlackishGreen33/BiliBili-Analyzer/tree/result
 Only run this while GitHub is reachable. The app itself never fetches GitHub.
@@ -31,6 +31,7 @@ NAMES = [
     "2026-12-24T19-16-08+0800.json",
     "2026-12-25T19-25-01+0800.json",
     "2026-12-26T18-53-14+0800.json",
+    "2026-12-27T19-00-56+0800.json",
 ]
 EXPECTED = {
     "2026-12-19T17-56-14+0800.json": "346e5606217d4604526df0a81560c913840d3839d7d47dbdede6a60fa63796fc",
@@ -41,6 +42,7 @@ EXPECTED = {
     "2026-12-24T19-16-08+0800.json": "65a4cd239f20e9d8427048c91b0d9f8b3062be39db654c85bc4c1f27d2b6301f",
     "2026-12-25T19-25-01+0800.json": "6686af511b4fbda640ae81d3a64dc02c6efa5cd9190bf8502f3daba75a248dd9",
     "2026-12-26T18-53-14+0800.json": "65f578cb4923ea21c3053750b864e656d0e73123aa502ac228369d3d7e66f9c7",
+    "2026-12-27T19-00-56+0800.json": "80735a520c1c82b119d9fef6f24f420636facf48c91cd899656cd9c639500d27",
 }
 MAX_BYTES = 16 * 1024 * 1024
 

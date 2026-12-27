@@ -44,14 +44,38 @@ final class TopicRadarUITests: XCTestCase {
         shot("03-drafts-empty")
     }
 
+    func testTagDrawAddsOneTagWithoutReplacingExistingSelection() throws {
+        let app = localApp()
+        app.launchArguments += ["-uiTestingReset"]
+        app.launch()
+
+        XCTAssertTrue(app.staticTexts["今天，拍什么？"].waitForExistence(timeout: 30))
+        openDraftsTab(app)
+        let sample = app.buttons["用示例开场"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 10))
+        sample.tap()
+
+        XCTAssertTrue(app.navigationBars["写一份视频草稿"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["3/5"].waitForExistence(timeout: 5))
+
+        let draw = app.buttons["标签抽卡"]
+        XCTAssertTrue(draw.waitForExistence(timeout: 5))
+        draw.tap()
+
+        XCTAssertTrue(app.staticTexts["4/5"].waitForExistence(timeout: 5), "Draw should add exactly one tag")
+        XCTAssertTrue(app.staticTexts["#千问学习"].exists, "Existing tags must be preserved")
+        XCTAssertTrue(app.staticTexts["#经验分享"].exists, "Existing tags must be preserved")
+        XCTAssertTrue(app.staticTexts["#论文"].exists, "Existing tags must be preserved")
+    }
+
     func testVideoDetailAndDraftScoringFlow() throws {
         let app = localApp()
         app.launchArguments += ["-uiTestingReset"]
         app.launch()
 
         XCTAssertTrue(app.staticTexts["今天，拍什么？"].waitForExistence(timeout: 30), "Feed header did not appear")
-        let firstCard = app.buttons["feedCard-BV1SDSGz8Emo"]
-        XCTAssertTrue(firstCard.waitForExistence(timeout: 15), "Known first feed card missing. UI: \(app.debugDescription)")
+        let firstCard = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'feedCard-'")).firstMatch
+        XCTAssertTrue(firstCard.waitForExistence(timeout: 15), "First feed card missing. UI: \(app.debugDescription)")
         firstCard.tap()
 
         XCTAssertTrue(app.navigationBars["热点拆解"].waitForExistence(timeout: 15), "Detail did not open")
@@ -114,7 +138,7 @@ final class TopicRadarUITests: XCTestCase {
         app.launch()
 
         XCTAssertTrue(app.staticTexts["今天，拍什么？"].waitForExistence(timeout: 30))
-        let firstCard = app.buttons["feedCard-BV1SDSGz8Emo"]
+        let firstCard = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'feedCard-'")).firstMatch
         XCTAssertTrue(firstCard.waitForExistence(timeout: 15))
         firstCard.tap()
         XCTAssertTrue(app.navigationBars["热点拆解"].waitForExistence(timeout: 15))
@@ -180,9 +204,9 @@ final class TopicRadarUITests: XCTestCase {
         let search = app.textFields["搜标题、UP 或标签"]
         XCTAssertTrue(search.waitForExistence(timeout: 5), "Search field missing")
         search.tap()
-        search.typeText("草莓蛋糕")
+        search.typeText("厕纸模拟器")
 
-        let card = app.buttons["feedCard-BV1eQUHzoEeH"]
+        let card = app.buttons["feedCard-BV1FPUZziEzH"]
         XCTAssertTrue(card.waitForExistence(timeout: 10), "Search did not find the persistent sample")
         card.tap()
         XCTAssertTrue(app.navigationBars["热点拆解"].waitForExistence(timeout: 15))
@@ -190,7 +214,7 @@ final class TopicRadarUITests: XCTestCase {
         app.swipeUp()
         XCTAssertTrue(app.staticTexts["排名轨迹"].waitForExistence(timeout: 5))
         shot("17-persistent-video-timeline")
-        XCTAssertTrue(app.staticTexts["在榜 5/8 份"].waitForExistence(timeout: 5), "Timeline should show 5 observed points out of 8")
+        XCTAssertTrue(app.staticTexts["在榜 7/9 份"].waitForExistence(timeout: 5), "Timeline should show 7 observed points out of 9")
     }
 
     func testInfoPageHoldsMethodAndBoundaryCopy() throws {

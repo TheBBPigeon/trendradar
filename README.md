@@ -12,7 +12,7 @@
 | 项目 | 状态 |
 |---|---|
 | 本地 MVP | 已完成，可离线运行和演示 |
-| 默认数据 | 远程 `https://tjutrendradar.space` 的 v2 静态包；失败时回退到内置的 8 份真实 B 站热门快照 |
+| 默认数据 | 远程 `https://tjutrendradar.space` 的 v2 静态包；失败时回退到内置的 9 份真实 B 站热门快照 |
 | 远程路由 | 默认使用远程；线上为 schema 2 `manifest.json → seed_bundle.json` |
 | 静态数据 | `data` 分支已推送并部署为 v2 静态包；自定义域名 HTTPS 内容与 SHA-256 已验证 |
 | 尚未完成 | Windows 采集器、真实热词榜、长周期校准、真机适配 |
@@ -21,7 +21,7 @@ App 有三个 Tab：
 
 - **榜单**：搜索、领域词筛选、新上榜 / 正在上升、热点详情与排名轨迹；
 - **统计**：标签规范化聚合、综合分、热度 / 上升 / 覆盖度、标签详情；
-- **草稿**：标题 + 1–5 个标签（手输或抽卡），保存即评分，复评追加历史。
+- **草稿**：标题 + 1–5 个标签（手输或抽卡）；标签抽卡每次只追加一个未选标签，保留已有选择；保存即评分，复评追加历史。
 
 另有标题写法、CoreML 标题意图、TF-IDF 关键词、B 站原链接和 1080×1440 分享卡。主界面只保留数据和操作，数据边界、评分口径与隐私声明统一放在右上角「说明」页。
 
@@ -44,9 +44,9 @@ xcodebuild -project TopicRadar.xcodeproj -scheme TopicRadar \
 
 原始快照在 [data/bilibili_analyzer_snapshots](data/bilibili_analyzer_snapshots/)，来自 [BiliBili-Analyzer](https://github.com/BlackishGreen33/BiliBili-Analyzer/tree/result) 的 `result` 分支：
 
-- 8 份日级快照，2026-12-19 17:56 ～ 2026-12-26 18:53（Asia/Shanghai），每份 619–657 条；
+- 9 份日级快照，2026-12-19 17:56 ～ 2026-12-27 19:00（Asia/Shanghai），每份 619–666 条，最新 666 条；
 - 本地保留 `SHA256SUMS`；来源说明见 [data/README.md](data/README.md)；
-- `python3 scripts/build_seed.py` 生成 [seed_bundle.json](app/TopicRadar/Resources/seed_bundle.json)，App 默认读取 Bundle，不访问 GitHub；
+- `python3 scripts/build_seed.py` 生成 [seed_bundle.json](app/TopicRadar/Resources/seed_bundle.json)，它同时作为离线回退；App 默认从远程静态包加载，不访问 GitHub；
 - 重新下载快照：`python3 scripts/pull_bilibili_snapshots.py`（需要 GitHub 可达；脚本固定已知 SHA-256，限制 16 MiB，并先写临时文件再原子替换）。
 
 MVP 只做 B 站，不接抖音、YouTube、小红书或微博；不抓评论、不下载视频、不采集个人数据。
@@ -79,7 +79,7 @@ MVP 只做 B 站，不接抖音、YouTube、小红书或微博；不抓评论、
 
 当前实测状态：
 
-- **生产域名**：`https://tjutrendradar.space`。2026-12-27 验证：证书有效，`manifest.json` 为 schema 2；bundle 3,291,727 字节、SHA-256 `7c140119dfad1c9ba9ad89041a180751e6c768d9744a1968fd2f3be2fb340def`，与 App 内置种子一致；响应带 HSTS、CSP、nosniff 与 frame-deny。
+- **生产域名**：`https://tjutrendradar.space`。2026-12-27 验证：证书有效，`manifest.json` 为 schema 2；bundle 3,717,824 字节、SHA-256 `4e890fcb0980efd0c60ef15346c26068e288a357b5238d6204262ed23a219d18`，与 App 内置种子一致；响应带 HSTS、CSP、nosniff 与 frame-deny。
 - **`data` 分支**：orphan 分支，只放 `manifest.json`、`v/<sha256>/seed_bundle.json`、`_headers`、`index.html`、`README.md`，与当前 App 的 schema 2 对齐；推送到 `data` 会触发静态站点自动部署。
 - **本地 fixture**：`python3 scripts/export_dev_remote.py` 生成 `dist/`，App 远程路由通过 UI 测试，覆盖 schema 2 加载路径。
 - **Cloudflare Pages**：从 `data` 分支部署时 Framework None、Build command 留空、Build output directory `/`。
@@ -100,8 +100,8 @@ iOS ATS 保持默认，仅保留本地网络测试例外；没有开启任意 HT
 
 2026-12-27，iPhone 16 / iOS 18 模拟器：
 
-- 单元测试 **21/21 通过**：9 项功能测试（含默认远程路由和显式覆盖），以及 12 项对抗测试（重复 `bvid`、极端数值、URL 白名单、跨端口 / 跨域重定向、超大响应、校验和与大小不符、错误 schema / `dataAt` / bundle 路径）。
-- UI 测试 **6/6 通过**：三 Tab、详情、草稿保存 / 复评、分享卡、标签详情、说明页、搜索、时间线、远程路由。
+- 单元测试 **22/22 通过**：10 项功能测试（含默认远程路由和标签抽卡候选过滤），以及 12 项对抗测试（重复 `bvid`、极端数值、URL 白名单、跨端口 / 跨域重定向、超大响应、校验和与大小不符、错误 schema / `dataAt` / bundle 路径）。
+- UI 测试 **7/7 通过**：三 Tab、详情、草稿保存 / 复评、标签抽卡仅追加一个且保留已选标签、分享卡、标签详情、说明页、搜索、时间线、远程路由。
 
 ```bash
 cd app
