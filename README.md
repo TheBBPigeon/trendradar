@@ -26,5 +26,5 @@ versioned bundle path from that manifest.
 cache. When updating, run `python3 scripts/export_dev_remote.py` on `main`,
 then replace this branch's root with the generated `dist/` files.
 
-Generated at `2026-12-27T15:36:11+08:00`. Do not put the app source, tokens or original
+Generated at `2026-12-27T16:09:24+08:00`. Do not put the app source, tokens or original
 private data here.
