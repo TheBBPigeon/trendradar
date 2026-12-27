@@ -109,7 +109,28 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory dist
 # TOPICRADAR_REMOTE_BASE_URL = http://127.0.0.1:8765
 ```
 
-当前 `RemoteDataLoader` 用 `URLSession` + async/await + actor 串行拉 manifest 再拉 bundle；失败时 `DataService` 会回退到 Bundle 种子并提示警告（通过 UI 测试验证成功路线）。这不是最终 Windows 端，也没有部署在公网。**因为本机网络访问 GitHub 不稳定，本轮实现代码没有执行 git push；实现代码提交只留在本地仓库。** 此前仅有初始文档推送。
+当前 `RemoteDataLoader` 用 `URLSession` + async/await + actor 串行拉 manifest 再拉 bundle；失败时 `DataService` 会回退到 Bundle 种子并提示警告（通过 UI 测试验证成功路线）。这不是最终 Windows 端，也没有部署在公网。实现代码已提交并推送到 `main`；静态数据单独放在 `data` 分支（见下）。
+
+## data 分支：Cloudflare Pages 的静态数据源
+
+`data` 是一个没有父提交的 orphan 分支，**只放已生成的数据文件**，不含 App 源码：
+
+```text
+manifest.json
+v/20261226T185314/seed_bundle.json
+_headers
+index.html
+README.md
+```
+
+它由 `python3 scripts/export_dev_remote.py` 生成的 `dist/` 内容组成。Cloudflare Pages 接入 GitHub 仓库时使用这些设置：
+
+- Production branch：`data`
+- Framework preset：None
+- Build command：留空
+- Build output directory：`/`（文件已在仓库根目录，无需构建）
+
+部署后的 App 远程入口就是 `https://<project>.pages.dev`：先请求 `/manifest.json`，再按其中 `bundle` 路径取版本化数据。`manifest.json` 设为 no-cache，`/v/*` 为一年 immutable；`index.html` 是给浏览器看的简单数据端点页。当前 Pages 项目尚未创建，所以 `<project>` 还要等实际部署后填写。更新数据时在 `main` 重新运行导出脚本，把 `dist/` 提交到 `data` 分支即可。
 
 ## 已实现的评分
 
@@ -193,7 +214,7 @@ MVP 第一版优先保证「真实数据 + 主流程 + 可验证技术点」，�
 - 草稿用本机 JSON 持久化（`Application Support/TopicRadar/drafts.json`），不是 SwiftData；草稿只有本机，不上传；
 - CoreML 标签是规则弱标注而非人工标注；意图分类只作展示，不参与评分；
 - 「我的领域」是字面包含匹配，不是语义理解；热门来自历史快照，不能当实时榜；
-- Windows 采集器、Cloudflare Pages 发布、TLS/真实远程 URL 实测尚未开始。完整部署方案见计划第 6 节。
+- Windows 采集器、Cloudflare Pages 项目和真实远程 URL 尚未创建；`data` 分支已准备为 Pages 的静态数据源。完整部署方案见计划第 6 节。
 
 ## 许可与引用
 

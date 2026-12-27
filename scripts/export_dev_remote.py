@@ -1,21 +1,27 @@
 #!/usr/bin/env python3
-"""Export a tiny remote-shaped fixture from the local seed for route testing.
+"""Export the static data package for the remote route / Cloudflare Pages.
 
-This is only a development helper for checking `AppRoute.remote`.
-The real Windows exporter should publish its own static package later with
-the same manifest fields. Never treat this as production deployment.
+The output directory (`dist/`) contains everything needed by an App using
+`AppRoute.remote`, and is also the candidate root of the `data` branch:
+
+    manifest.json
+    v/<version>/seed_bundle.json
+    _headers
+    index.html
+    README.md
+
+This is a development helper. The Windows collector should eventually produce
+the same manifest/bundle fields on its own schedule.
 
 Usage:
     python3 scripts/export_dev_remote.py
-
-Then (for a local HTTP route test only):
     python3 -m http.server 8765 --bind 127.0.0.1 --directory dist
-    # In another shell, launch the simulator app with:
-    # TOPICRADAR_REMOTE_BASE_URL=http://127.0.0.1:8765 (as SIMCTL_CHILD_...)
+    # TOPICRADAR_REMOTE_BASE_URL=http://127.0.0.1:8765 for the simulator app
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from datetime import datetime, timedelta, timezone
@@ -26,31 +32,136 @@ SEED = ROOT / "app" / "TopicRadar" / "Resources" / "seed_bundle.json"
 DIST = ROOT / "dist"
 CN = timezone(timedelta(hours=8))
 
+HEADERS = """\
+/manifest.json
+  Cache-Control: no-cache, max-age=0
+  Access-Control-Allow-Origin: *
+
+/v/*
+  Cache-Control: public, max-age=31536000, immutable
+  Access-Control-Allow-Origin: *
+
+/*
+  X-Robots-Tag: noindex
+"""
+
+INDEX_TEMPLATE = """<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TopicRadar · Data Endpoint</title>
+<style>
+  body { margin: 0; background: #06110d; color: #f3f8ef; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 56px 24px 80px; }
+  .eyebrow { color: #d5ff6a; font: 700 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 2px; }
+  h1 { font-size: clamp(30px, 6vw, 48px); line-height: 1.1; margin: 18px 0 14px; letter-spacing: -1px; }
+  p { color: #a4b6aa; line-height: 1.75; }
+  .card { margin-top: 26px; padding: 20px; border: 1px solid rgba(255,255,255,.1); border-radius: 20px; background: #0f2019; }
+  .row { display: flex; gap: 16px; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+  .row:last-child { border-bottom: 0; }
+  .row span { color: #718579; font-size: 12px; }
+  a { color: #76e7d4; text-decoration: none; overflow-wrap: anywhere; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .note { margin-top: 24px; font-size: 12px; color: #718579; }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">TOPICRADAR · DATA ENDPOINT</div>
+  <h1>自媒体热点选题雷达<br>静态数据端点</h1>
+  <p>只读的静态 JSON，供 TopicRadar iOS App 拉取。当前包含 8 份 B 站热门历史快照，不是实时榜，也不是官方全站排名。</p>
+  <div class="card">
+    <div class="row"><span>数据时间</span><strong class="mono">__DATA_AT__</strong></div>
+    <div class="row"><span>快照版本</span><span class="mono">__VERSION__</span></div>
+    <div class="row"><span>App 入口</span><a class="mono" href="manifest.json">manifest.json</a></div>
+    <div class="row"><span>数据文件</span><a class="mono" href="__BUNDLE__">__BUNDLE__</a></div>
+  </div>
+  <p class="note">数据来源：BiliBili-Analyzer result 分支 / B 站公开热门接口。仅用于课程项目与个人学习；不是爆款预测，不构成流量承诺。</p>
+</main>
+</body>
+</html>
+"""
+
+README_TEMPLATE = """# TopicRadar · data branch
+
+This orphan branch contains **prebuilt static data only**, used as the
+Cloudflare Pages origin for the TopicRadar iOS App. It has no application code
+and no credentials.
+
+- Data source: BiliBili-Analyzer `result` branch / Bilibili public popular API
+  (8 daily snapshots, 2026-12-19 to 2026-12-26).
+- Latest snapshot: `__DATA_AT__`
+- Version: `__VERSION__`
+- Entry point: [`manifest.json`](manifest.json)
+- Bundle: [`__BUNDLE__`](__BUNDLE__)
+
+## Cloudflare Pages settings
+
+- Production branch: `data`
+- Framework preset: None
+- Build command: leave blank
+- Build output directory: `/` (the repository root; files are already built)
+
+The App's remote base URL is the Pages origin, e.g.
+`https://<project>.pages.dev`; it fetches `/manifest.json` and then the
+versioned bundle path from that manifest.
+
+`_headers` sets `manifest.json` to no-cache and versioned files to immutable
+cache. When updating, run `python3 scripts/export_dev_remote.py` on `main`,
+then replace this branch's root with the generated `dist/` files.
+
+Generated at `__GENERATED_AT__`. Do not put the app source, tokens or original
+private data here.
+"""
+
 
 def main() -> None:
-    seed = json.loads(SEED.read_text(encoding="utf-8"))
+    seed_bytes = SEED.read_bytes()
+    seed = json.loads(seed_bytes.decode("utf-8"))
     latest = max(seed["snapshots"], key=lambda item: item["capturedAt"])
     captured = datetime.fromisoformat(latest["capturedAt"])
     version = captured.strftime("%Y%m%dT%H%M%S")
+    bundle_relative = f"v/{version}/seed_bundle.json"
+    generated_at = datetime.now(tz=CN).isoformat(timespec="seconds")
 
     if DIST.exists():
         shutil.rmtree(DIST)
     version_dir = DIST / "v" / version
     version_dir.mkdir(parents=True)
-    shutil.copyfile(SEED, version_dir / "seed_bundle.json")
+    shutil.copyfile(SEED, DIST / bundle_relative)
 
     manifest = {
         "schemaVersion": 1,
         "version": version,
-        "generatedAt": datetime.now(tz=CN).isoformat(timespec="seconds"),
+        "generatedAt": generated_at,
         "dataAt": latest["capturedAt"],
-        "bundle": f"v/{version}/seed_bundle.json",
+        "bundle": bundle_relative,
     }
     (DIST / "manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
+    (DIST / "_headers").write_text(HEADERS, encoding="utf-8")
+
+    index = (
+        INDEX_TEMPLATE.replace("__DATA_AT__", latest["capturedAt"])
+        .replace("__VERSION__", version)
+        .replace("__BUNDLE__", bundle_relative)
+    )
+    (DIST / "index.html").write_text(index, encoding="utf-8")
+
+    readme = (
+        README_TEMPLATE.replace("__DATA_AT__", latest["capturedAt"])
+        .replace("__VERSION__", version)
+        .replace("__BUNDLE__", bundle_relative)
+        .replace("__GENERATED_AT__", generated_at)
+    )
+    (DIST / "README.md").write_text(readme, encoding="utf-8")
+
+    checksum = hashlib.sha256(seed_bytes).hexdigest()
     print(f"wrote {DIST / 'manifest.json'}")
-    print(f"wrote {version_dir / 'seed_bundle.json'}")
+    print(f"wrote {DIST / bundle_relative} ({len(seed_bytes)} bytes; sha256 {checksum})")
+    print("wrote _headers, index.html, README.md")
     print("serve locally with: python3 -m http.server 8765 --bind 127.0.0.1 --directory dist")
 
 
