@@ -180,6 +180,32 @@ struct DataSourceWarningBanner: View {
     }
 }
 
+struct RadarBackToTopButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(RadarTheme.accent)
+                Text("顶部")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(RadarTheme.text)
+            }
+            .padding(.horizontal, 13)
+            .frame(height: 38)
+            .background(Capsule().fill(RadarTheme.surfaceHigh.opacity(0.96)))
+            .overlay(Capsule().stroke(RadarTheme.line, lineWidth: 1))
+            .shadow(color: Color.black.opacity(0.34), radius: 10, x: 0, y: 4)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("回到顶部")
+        .accessibilityIdentifier("backToTopButton")
+    }
+}
+
 struct SectionHeading: View {
     let title: String
     var subtitle: String? = nil

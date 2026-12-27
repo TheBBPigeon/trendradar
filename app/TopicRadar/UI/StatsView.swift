@@ -25,66 +25,87 @@ struct StatsView: View {
     @State private var onlyScored = false
     @State private var selectedTag: TagStat?
     @State private var showingInfo = false
+    @State private var showBackToTop = false
 
     private var analysis: AnalysisData? { model.analysis }
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
-                        header
-                        if let warning = model.dataWarning {
-                            DataSourceWarningBanner(
-                                title: model.isRemote ? "刷新失败" : "当前使用本地种子",
-                                message: warning,
-                                isRetrying: model.isRefreshing
-                            ) {
-                                Task { await model.refresh() }
-                            }
-                        }
-                        RadarSearchField(placeholder: "搜标签，如 AI、学习、游戏", text: $searchText)
-                        sortAndFilter
-                        resultSummary
-
-                        if analysis != nil {
-                            if displayedTags.isEmpty {
-                                EmptyRadarView(
-                                    title: "没有找到这个标签",
-                                    message: "换个写法，或关闭「有分数」。"
-                                )
-                            } else {
-                                ForEach(displayedTags) { tag in
-                                    Button {
-                                        selectedTag = tag
-                                    } label: {
-                                        TagCard(tag: tag)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityIdentifier("tagCard-\(tag.key)")
+            ScrollViewReader { proxy in
+                ZStack(alignment: .bottomTrailing) {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 14) {
+                            header
+                            if let warning = model.dataWarning {
+                                DataSourceWarningBanner(
+                                    title: model.isRemote ? "刷新失败" : "当前使用本地种子",
+                                    message: warning,
+                                    isRetrying: model.isRefreshing
+                                ) {
+                                    Task { await model.refresh() }
                                 }
                             }
-                        } else {
-                            EmptyRadarView(title: "暂无统计", message: "稍后再试。")
+                            RadarSearchField(placeholder: "搜标签，如 AI、学习、游戏", text: $searchText)
+                            sortAndFilter
+                            resultSummary
+
+                            if analysis != nil {
+                                if displayedTags.isEmpty {
+                                    EmptyRadarView(
+                                        title: "没有找到这个标签",
+                                        message: "换个写法，或关闭「有分数」。"
+                                    )
+                                } else {
+                                    ForEach(displayedTags) { tag in
+                                        Button {
+                                            selectedTag = tag
+                                        } label: {
+                                            TagCard(tag: tag)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityIdentifier("tagCard-\(tag.key)")
+                                    }
+                                }
+                            } else {
+                                EmptyRadarView(title: "暂无统计", message: "稍后再试。")
+                            }
                         }
+                        .padding(.horizontal, 18)
+                        .padding(.top, 10)
+                        .padding(.bottom, 28)
+                        .id("statsTop")
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.top, 10)
-                    .padding(.bottom, 28)
+                    .scrollIndicators(.hidden)
+                    .refreshable {
+                        await model.refresh()
+                    }
+                    .onScrollGeometryChange(for: Bool.self) { geometry in
+                        geometry.contentOffset.y + geometry.contentInsets.top > 260
+                    } action: { _, isScrolled in
+                        showBackToTop = isScrolled
+                    }
+
+                    if showBackToTop {
+                        RadarBackToTopButton {
+                            withAnimation(.snappy(duration: 0.3)) {
+                                proxy.scrollTo("statsTop", anchor: .top)
+                            }
+                        }
+                        .padding(.trailing, 18)
+                        .padding(.bottom, 16)
+                        .transition(.scale(scale: 0.86).combined(with: .opacity))
+                    }
                 }
-                .scrollIndicators(.hidden)
-                .refreshable {
-                    await model.refresh()
+                .animation(.snappy(duration: 0.2), value: showBackToTop)
+                .toolbar(.hidden, for: .navigationBar)
+                .sheet(item: $selectedTag) { tag in
+                    TagDetailView(tag: tag)
+                        .presentationDetents([.large])
+                        .presentationDragIndicator(.visible)
                 }
-            }
-            .toolbar(.hidden, for: .navigationBar)
-            .sheet(item: $selectedTag) { tag in
-                TagDetailView(tag: tag)
-                    .presentationDetents([.large])
-                    .presentationDragIndicator(.visible)
-            }
-            .sheet(isPresented: $showingInfo) {
-                DataInfoView()
+                .sheet(isPresented: $showingInfo) {
+                    DataInfoView()
+                }
             }
         }
     }
@@ -266,36 +287,42 @@ struct TagDetailView: View {
     }
 
     var body: some View {
-        ZStack {
-            AppBackground()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    sheetHeader
-                    scoreHero
-                    if !topVideos.isEmpty {
-                        representativeVideos
+        NavigationStack {
+            ZStack {
+                AppBackground()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        sheetHeader
+                        scoreHero
+                        if !topVideos.isEmpty {
+                            representativeVideos
+                        }
                     }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+                    .padding(.bottom, 30)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 10)
-                .padding(.bottom, 30)
+                .scrollIndicators(.hidden)
             }
-            .scrollIndicators(.hidden)
-        }
-        .overlay(alignment: .topTrailing) {
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(RadarTheme.text)
-                    .frame(width: 32, height: 32)
-                    .background(Circle().fill(Color.white.opacity(0.08)))
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: String.self) { bvid in
+                VideoDetailView(videoID: bvid)
             }
-            .buttonStyle(.plain)
-            .padding(.trailing, 16)
-            .padding(.top, 14)
-            .accessibilityLabel("关闭")
+            .overlay(alignment: .topTrailing) {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(RadarTheme.text)
+                        .frame(width: 32, height: 32)
+                        .background(Circle().fill(Color.white.opacity(0.08)))
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 16)
+                .padding(.top, 14)
+                .accessibilityLabel("关闭")
+            }
         }
     }
 
@@ -326,33 +353,55 @@ struct TagDetailView: View {
 
     private var topVideos: [VideoInsight] {
         guard let analysis = model.analysis else { return [] }
-        return tag.topIDs.prefix(3).compactMap { analysis.videoByID[$0] }
+        return (currentTag ?? tag).topIDs.prefix(3).compactMap { analysis.videoByID[$0] }
     }
 
     private var representativeVideos: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionHeading(title: "代表视频")
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                SectionHeading(title: "代表视频")
+                Spacer()
+                Text("点击查看详情")
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(RadarTheme.muted)
+            }
+
             ForEach(Array(topVideos.enumerated()), id: \.element.id) { index, video in
-                HStack(alignment: .top, spacing: 10) {
-                    Text("0\(index + 1)")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
-                        .foregroundStyle(RadarTheme.accent)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(video.item.title)
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(RadarTheme.text)
-                            .lineLimit(2)
-                        HStack(spacing: 9) {
-                            Text("#\(video.item.rank)")
-                            Text(video.score.total?.radarScoreText ?? "—")
-                            Text("播放 \(video.item.stats.views.radarCompact)")
+                NavigationLink(value: video.id) {
+                    HStack(alignment: .center, spacing: 10) {
+                        Text(String(format: "%02d", index + 1))
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .foregroundStyle(RadarTheme.accent)
+                            .frame(width: 20, alignment: .leading)
+
+                        CoverThumb(urlString: video.item.coverURL, width: 76, height: 52, radius: 10)
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(video.item.title)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(RadarTheme.text)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            HStack(spacing: 9) {
+                                Text("#\(video.item.rank)")
+                                Text(video.score.total?.radarScoreText ?? "—")
+                                Text("播放 \(video.item.stats.views.radarCompact)")
+                            }
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(RadarTheme.muted)
                         }
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(RadarTheme.muted)
+
+                        Spacer(minLength: 0)
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(RadarTheme.muted)
                     }
-                    Spacer(minLength: 0)
+                    .padding(.vertical, 5)
+                    .contentShape(Rectangle())
                 }
-                .padding(.vertical, 3)
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("tagVideo-\(video.id)")
             }
         }
         .radarCard(padding: 16)

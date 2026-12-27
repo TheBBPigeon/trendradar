@@ -17,6 +17,7 @@ struct FeedView: View {
     @State private var showingDomainEditor = false
     @State private var showingHistory = false
     @State private var selectedSnapshotID: String?
+    @State private var showBackToTop = false
 
     private var analysis: AnalysisData? { model.analysis }
     private var selectedBoard: SnapshotBoard? {
@@ -30,75 +31,95 @@ struct FeedView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
-                        heroHeader
+            ScrollViewReader { proxy in
+                ZStack(alignment: .bottomTrailing) {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 14) {
+                            heroHeader
 
-                        if let analysis {
-                            if let warning = model.dataWarning {
-                                DataSourceWarningBanner(
-                                    title: model.isRemote ? "刷新失败" : "当前使用本地种子",
-                                    message: warning,
-                                    isRetrying: model.isRefreshing
-                                ) {
-                                    Task { await model.refresh() }
-                                }
-                            }
-                            historyPicker(analysis: analysis, board: selectedBoard ?? analysis.latestBoard)
-                            domainSummary
-                            RadarSearchField(placeholder: "搜标题、UP 或标签", text: $searchText)
-                            filterStrip(board: selectedBoard ?? analysis.latestBoard)
-
-                            if filteredVideos.isEmpty {
-                                EmptyRadarView(
-                                    title: "没有匹配的雷达信号",
-                                    message: "换个关键词或筛选条件。"
-                                )
-                            } else {
-                                ForEach(filteredVideos) { video in
-                                    NavigationLink(value: video.id) {
-                                        VideoCard(video: video)
+                            if let analysis {
+                                if let warning = model.dataWarning {
+                                    DataSourceWarningBanner(
+                                        title: model.isRemote ? "刷新失败" : "当前使用本地种子",
+                                        message: warning,
+                                        isRetrying: model.isRefreshing
+                                    ) {
+                                        Task { await model.refresh() }
                                     }
-                                    .buttonStyle(.plain)
-                                    .accessibilityIdentifier("feedCard-\(video.id)")
                                 }
+                                historyPicker(analysis: analysis, board: selectedBoard ?? analysis.latestBoard)
+                                domainSummary
+                                RadarSearchField(placeholder: "搜标题、UP 或标签", text: $searchText)
+                                filterStrip(board: selectedBoard ?? analysis.latestBoard)
+
+                                if filteredVideos.isEmpty {
+                                    EmptyRadarView(
+                                        title: "没有匹配的雷达信号",
+                                        message: "换个关键词或筛选条件。"
+                                    )
+                                } else {
+                                    ForEach(filteredVideos) { video in
+                                        NavigationLink(value: video.id) {
+                                            VideoCard(video: video)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityIdentifier("feedCard-\(video.id)")
+                                    }
+                                }
+                            } else {
+                                EmptyRadarView(title: "暂无数据", message: "稍后再试。")
                             }
-                        } else {
-                            EmptyRadarView(title: "暂无数据", message: "稍后再试。")
                         }
+                        .padding(.horizontal, 18)
+                        .padding(.top, 10)
+                        .padding(.bottom, 28)
+                        .id("feedTop")
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.top, 10)
-                    .padding(.bottom, 28)
-                }
-                .scrollIndicators(.hidden)
-                .refreshable {
-                    await model.refresh()
-                }
-            }
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: String.self) { bvid in
-                VideoDetailView(videoID: bvid)
-            }
-            .sheet(isPresented: $showingHistory) {
-                if let analysis {
-                    HistoryBoardSheet(
-                        boards: analysis.boards,
-                        latestID: analysis.latestBoard.id,
-                        selectedID: selectedBoard?.id ?? analysis.latestBoard.id
-                    ) { snapshotID in
-                        withAnimation(.snappy(duration: 0.2)) {
-                            selectedSnapshotID = snapshotID == analysis.latestBoard.id ? nil : snapshotID
+                    .scrollIndicators(.hidden)
+                    .refreshable {
+                        await model.refresh()
+                    }
+                    .onScrollGeometryChange(for: Bool.self) { geometry in
+                        geometry.contentOffset.y + geometry.contentInsets.top > 280
+                    } action: { _, isScrolled in
+                        showBackToTop = isScrolled
+                    }
+
+                    if showBackToTop {
+                        RadarBackToTopButton {
+                            withAnimation(.snappy(duration: 0.3)) {
+                                proxy.scrollTo("feedTop", anchor: .top)
+                            }
                         }
+                        .padding(.trailing, 18)
+                        .padding(.bottom, 16)
+                        .transition(.scale(scale: 0.86).combined(with: .opacity))
                     }
                 }
-            }
-            .sheet(isPresented: $showingInfo) {
-                DataInfoView()
-            }
-            .sheet(isPresented: $showingDomainEditor) {
-                DomainEditorView()
+                .animation(.snappy(duration: 0.2), value: showBackToTop)
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: String.self) { bvid in
+                    VideoDetailView(videoID: bvid)
+                }
+                .sheet(isPresented: $showingHistory) {
+                    if let analysis {
+                        HistoryBoardSheet(
+                            boards: analysis.boards,
+                            latestID: analysis.latestBoard.id,
+                            selectedID: selectedBoard?.id ?? analysis.latestBoard.id
+                        ) { snapshotID in
+                            withAnimation(.snappy(duration: 0.2)) {
+                                selectedSnapshotID = snapshotID == analysis.latestBoard.id ? nil : snapshotID
+                            }
+                        }
+                    }
+                }
+                .sheet(isPresented: $showingInfo) {
+                    DataInfoView()
+                }
+                .sheet(isPresented: $showingDomainEditor) {
+                    DomainEditorView()
+                }
             }
         }
     }

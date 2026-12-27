@@ -44,6 +44,45 @@ final class TopicRadarUITests: XCTestCase {
         shot("03-drafts-empty")
     }
 
+    func testFeedAndStatsBackToTopButtons() throws {
+        let app = localApp()
+        app.launchArguments += ["-uiTestingReset"]
+        app.launch()
+
+        let feedHeader = app.staticTexts["今天，拍什么？"]
+        XCTAssertTrue(feedHeader.waitForExistence(timeout: 30), "Feed header did not appear")
+        XCTAssertFalse(app.buttons["backToTopButton"].exists, "Back-to-top should start hidden")
+
+        app.swipeUp()
+        app.swipeUp()
+        let feedTop = app.buttons["backToTopButton"]
+        XCTAssertTrue(feedTop.waitForExistence(timeout: 5), "Feed back-to-top button missing after scrolling")
+        shot("24-feed-back-to-top")
+        feedTop.tap()
+
+        let feedSearch = app.textFields["搜标题、UP 或标签"]
+        expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: feedSearch)
+        waitForExpectations(timeout: 5)
+        XCTAssertTrue(feedTop.waitForNonExistence(timeout: 5), "Feed back-to-top should hide at the top")
+
+        XCTAssertTrue(app.tabBars.buttons["统计"].waitForExistence(timeout: 10))
+        app.tabBars.buttons["统计"].tap()
+        let statsHeader = app.staticTexts["标签趋势"]
+        XCTAssertTrue(statsHeader.waitForExistence(timeout: 20), "Stats did not appear")
+        XCTAssertFalse(app.buttons["backToTopButton"].exists, "Stats back-to-top should start hidden")
+
+        app.swipeUp()
+        app.swipeUp()
+        let statsTop = app.buttons["backToTopButton"]
+        XCTAssertTrue(statsTop.waitForExistence(timeout: 5), "Stats back-to-top button missing after scrolling")
+        shot("25-stats-back-to-top")
+        statsTop.tap()
+
+        expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: statsHeader)
+        waitForExpectations(timeout: 5)
+        XCTAssertTrue(statsTop.waitForNonExistence(timeout: 5), "Stats back-to-top should hide at the top")
+    }
+
     func testTagDrawAddsOneTagWithoutReplacingExistingSelection() throws {
         let app = localApp()
         app.launchArguments += ["-uiTestingReset"]
@@ -167,6 +206,12 @@ final class TopicRadarUITests: XCTestCase {
         firstTag.tap()
         XCTAssertTrue(app.staticTexts["TAG REPORT"].waitForExistence(timeout: 10), "Tag report did not open")
         shot("15-tag-detail")
+
+        let tagVideo = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tagVideo-'")).firstMatch
+        XCTAssertTrue(tagVideo.waitForExistence(timeout: 10), "Tag representative video missing")
+        tagVideo.tap()
+        XCTAssertTrue(app.navigationBars["热点拆解"].waitForExistence(timeout: 15), "Tag video did not open detail")
+        shot("23-tag-video-detail")
     }
 
 
