@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TopicRadar · Data Endpoint</title>
+<style>
+  body { margin: 0; background: #06110d; color: #f3f8ef; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 56px 24px 80px; }
+  .eyebrow { color: #d5ff6a; font: 700 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 2px; }
+  h1 { font-size: clamp(30px, 6vw, 48px); line-height: 1.1; margin: 18px 0 14px; letter-spacing: -1px; }
+  p { color: #a4b6aa; line-height: 1.75; }
+  .card { margin-top: 26px; padding: 20px; border: 1px solid rgba(255,255,255,.1); border-radius: 20px; background: #0f2019; }
+  .row { display: flex; gap: 16px; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+  .row:last-child { border-bottom: 0; }
+  .row span { color: #718579; font-size: 12px; }
+  a { color: #76e7d4; text-decoration: none; overflow-wrap: anywhere; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .note { margin-top: 24px; font-size: 12px; color: #718579; }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">TOPICRADAR · DATA ENDPOINT</div>
+  <h1>自媒体热点选题雷达<br>静态数据端点</h1>
+  <p>只读的静态 JSON，供 TopicRadar iOS App 拉取。当前包含 8 份 B 站热门历史快照，不是实时榜，也不是官方全站排名。</p>
+  <div class="card">
+    <div class="row"><span>数据时间</span><strong class="mono">2026-12-26T18:53:14+08:00</strong></div>
+    <div class="row"><span>快照版本</span><span class="mono">20261226T185314</span></div>
+    <div class="row"><span>App 入口</span><a class="mono" href="manifest.json">manifest.json</a></div>
+    <div class="row"><span>数据文件</span><a class="mono" href="v/20261226T185314/seed_bundle.json">v/20261226T185314/seed_bundle.json</a></div>
+  </div>
+  <p class="note">数据来源：BiliBili-Analyzer result 分支 / B 站公开热门接口。仅用于课程项目与个人学习；不是爆款预测，不构成流量承诺。</p>
+</main>
+</body>
+</html>
