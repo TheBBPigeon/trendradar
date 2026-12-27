@@ -9,6 +9,7 @@ struct VideoDetailView: View {
     @State private var keywords: [KeywordScore] = []
     @State private var showAllTags = false
     @State private var composerContext: DraftEditorContext?
+    @State private var showingInfo = false
 
     private var video: VideoInsight? { model.analysis?.videoByID[videoID] }
 
@@ -26,7 +27,6 @@ struct VideoDetailView: View {
                         titleAnalysisCard(video: video)
                         intentCard(video: video)
                         keywordsCard(video: video)
-                        provenanceCard(video: video, analysis: analysis)
                         actionButtons(video: video)
                     }
                     .padding(.horizontal, 18)
@@ -45,11 +45,19 @@ struct VideoDetailView: View {
         .toolbarBackground(RadarTheme.backgroundDeep.opacity(0.96), for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                RadarInfoButton { showingInfo = true }
+            }
+        }
         .task(id: "\(model.analysis?.latest.snapshotID ?? "")-\(videoID)") {
             loadDerived()
         }
         .sheet(item: $composerContext) { context in
             DraftEditorView(context: context)
+        }
+        .sheet(isPresented: $showingInfo) {
+            DataInfoView()
         }
     }
 
@@ -60,7 +68,7 @@ struct VideoDetailView: View {
             intentFailure = nil
         } else {
             intent = nil
-            intentFailure = TitleIntentClassifier.shared.failureMessage ?? "模型没有返回结果"
+            intentFailure = "模型不可用"
         }
         keywords = model.analysis?.topKeywords(for: video, limit: 6) ?? []
     }
@@ -146,7 +154,7 @@ struct VideoDetailView: View {
                 DetailMetric(label: "投币", value: video.item.stats.coins.radarCompact, icon: "bitcoinsign.circle.fill")
             }
 
-            Text("快照 \(analysis.latest.capturedAt.radarDateText) · 样本 \(analysis.latest.items.count) 条")
+            Text("快照 \(analysis.latest.capturedAt.radarDateText)")
                 .font(.system(size: 10.5, design: .monospaced))
                 .foregroundStyle(RadarTheme.muted)
         }
@@ -156,13 +164,7 @@ struct VideoDetailView: View {
 
     private func currentStanding(video: VideoInsight, analysis: AnalysisData) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                SectionHeading(title: "它现在在什么位置")
-                Spacer()
-                Text("B站热门流")
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(RadarTheme.muted)
-            }
+            SectionHeading(title: "当前表现")
 
             HStack(spacing: 0) {
                 RadarKeyValue(label: "当前名次", value: "#\(video.item.rank)", tint: RadarTheme.accent)
@@ -170,13 +172,6 @@ struct VideoDetailView: View {
                 RadarKeyValue(label: "最高名次", value: "#\(video.peakRank)")
                 RadarKeyValue(label: "较上份", value: deltaText(video), tint: deltaColor(video))
             }
-
-            RadarDivider()
-
-            Text(standingNote(video: video, analysis: analysis))
-                .font(.system(size: 11.5))
-                .foregroundStyle(RadarTheme.secondary)
-                .lineSpacing(2)
         }
         .radarCard(padding: 16)
     }
@@ -197,40 +192,20 @@ struct VideoDetailView: View {
         return RadarTheme.secondary
     }
 
-    private func standingNote(video: VideoInsight, analysis: AnalysisData) -> String {
-        if video.isNew {
-            return "上一份快照里没有这条，本份快照新上榜。首次采样不计入「新上榜」。"
-        }
-        if let delta = video.rankDelta, delta > 0 {
-            return "相对上一份快照上升 \(delta) 位。名次是热门流返回顺序，不是全站排行榜。"
-        }
-        if let delta = video.rankDelta, delta < 0 {
-            return "相对上一份快照下降 \(-delta) 位。名次是热门流返回顺序，不是全站排行榜。"
-        }
-        if !analysis.trendComparable {
-            return "相邻快照间隔过长，缺少可比的上一份快照，本次不计算名次变化。"
-        }
-        return "在已采集的 \(analysis.snapshotCount) 份快照中，有 \(video.onListCount) 份能看到它。"
-    }
-
     // MARK: - Timeline
 
     private func timelineCard(video: VideoInsight, analysis: AnalysisData) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeading(title: "排名轨迹", subtitle: "每个点来自一份真实快照；缺测就断开，不补零。")
+            SectionHeading(title: "排名轨迹")
             RankTimelineChart(history: video.history)
                 .frame(height: 166)
                 .padding(.top, 4)
 
-            if video.history.compactMap(\.rank).count < 2 {
-                Text("当前只有 \(video.history.compactMap(\.rank).count) 个在榜点，样本还不足以画出变化轨迹。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(RadarTheme.secondary)
-            }
-
             HStack(spacing: 12) {
                 StatValue(icon: "calendar", text: "在榜 \(video.history.compactMap(\.rank).count)/\(video.history.count) 份")
-                StatValue(icon: "clock", text: (analysis.previous?.capturedAt.radarDateText ?? "暂无上一份"))
+                if let previous = analysis.previous {
+                    StatValue(icon: "clock", text: previous.capturedAt.radarDateText)
+                }
                 Spacer(minLength: 0)
             }
         }
@@ -244,7 +219,7 @@ struct VideoDetailView: View {
         let visibleTags = showAllTags ? tags : Array(tags.prefix(14))
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                SectionHeading(title: "标签", subtitle: "来自这条视频的公开 tags")
+                SectionHeading(title: "标签")
                 Spacer()
                 Text("\(tags.count) 个")
                     .font(.system(size: 11, design: .monospaced))
@@ -252,7 +227,7 @@ struct VideoDetailView: View {
             }
 
             if visibleTags.isEmpty {
-                Text("这条视频没有返回标签。")
+                Text("暂无标签")
                     .font(.system(size: 12))
                     .foregroundStyle(RadarTheme.secondary)
             } else {
@@ -279,9 +254,9 @@ struct VideoDetailView: View {
     private func titleAnalysisCard(video: VideoInsight) -> some View {
         let signals = TitleAnalyzer.signals(for: video.item.title)
         return VStack(alignment: .leading, spacing: 12) {
-            SectionHeading(title: "标题写法", subtitle: "规则识别，不是「必火公式」")
+            SectionHeading(title: "标题写法")
             if signals.isEmpty {
-                Text("没有识别到明显的标题套路。")
+                Text("暂未识别到明显写法。")
                     .font(.system(size: 12))
                     .foregroundStyle(RadarTheme.secondary)
             } else {
@@ -291,30 +266,18 @@ struct VideoDetailView: View {
                     }
                 }
             }
-            Text("信号只描述这条标题的表面结构；同时出现的写法不等于因果，更不是流量承诺。")
-                .font(.system(size: 10.5))
-                .foregroundStyle(RadarTheme.muted)
-                .lineSpacing(2)
         }
         .radarCard(padding: 16)
     }
 
     private func intentCard(video: VideoInsight) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    SectionHeading(title: "AI 标题意图")
-                    Text("CoreML 六类模型 · 随 App 打包")
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(RadarTheme.muted)
-                }
+            HStack {
+                SectionHeading(title: "AI 标题意图")
                 Spacer()
-                Label("BETA", systemImage: "sparkles")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundStyle(RadarTheme.accent)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(RadarTheme.accent.opacity(0.1)))
+                Text("CoreML")
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundStyle(RadarTheme.muted)
             }
 
             if let intent {
@@ -337,25 +300,20 @@ struct VideoDetailView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle")
                         .foregroundStyle(RadarTheme.orange)
-                    Text(intentFailure ?? "模型不可用，仍可查看规则分析。")
+                    Text(intentFailure ?? "模型不可用")
                         .font(.system(size: 12))
                         .foregroundStyle(RadarTheme.secondary)
                 }
             }
-
-            Text("MVP 不更新模型，也不把分类置信度当作标题质量分。它只是一个辅助标签；评分请看草稿页。")
-                .font(.system(size: 10.5))
-                .foregroundStyle(RadarTheme.muted)
-                .lineSpacing(2)
         }
         .radarCard(padding: 16)
     }
 
     private func keywordsCard(video: VideoInsight) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeading(title: "标题关键词", subtitle: "NLTokenizer · TF-IDF / 当前快照")
+            SectionHeading(title: "标题关键词")
             if keywords.isEmpty {
-                Text("没有可用的分词结果。")
+                Text("暂无关键词")
                     .font(.system(size: 12))
                     .foregroundStyle(RadarTheme.secondary)
             } else {
@@ -376,31 +334,11 @@ struct VideoDetailView: View {
                     }
                 }
             }
-            Text("TF-IDF = 词在本标题中的频次 × 该词在 \(model.analysis?.latest.items.count ?? 0) 条标题中的稀有度。")
-                .font(.system(size: 10.5))
-                .foregroundStyle(RadarTheme.muted)
         }
         .radarCard(padding: 16)
     }
 
     // MARK: - Provenance / actions
-
-    private func provenanceCard(video: VideoInsight, analysis: AnalysisData) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            SectionLabel(text: "SOURCE")
-            Text("BiliBili-Analyzer · result 分支")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(RadarTheme.text)
-            Text("GitHub 归档的 B 站热门快照；非 B 站官方接口或官方榜单。我们只做公开数据展示与统计，不承诺其完整性。")
-                .font(.system(size: 10.5))
-                .foregroundStyle(RadarTheme.muted)
-                .lineSpacing(2)
-            Text("\(analysis.sourceName) · \(analysis.snapshotCount) 份快照")
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundStyle(RadarTheme.muted)
-        }
-        .radarCard(padding: 15, radius: 18, fill: RadarTheme.surface.opacity(0.65))
-    }
 
     private func actionButtons(video: VideoInsight) -> some View {
         VStack(spacing: 10) {
@@ -425,11 +363,6 @@ struct VideoDetailView: View {
                 .buttonStyle(RadarSecondaryButtonStyle())
             }
 
-            Text("写草稿时标题由你决定；这里只把相关标签带过去，不替你「生成爆款标题」。")
-                .font(.system(size: 10.5))
-                .foregroundStyle(RadarTheme.muted)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 8)
         }
         .padding(.top, 2)
     }

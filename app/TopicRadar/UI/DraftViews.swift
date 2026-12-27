@@ -32,6 +32,7 @@ struct DraftEditorContext: Identifiable {
 struct DraftListView: View {
     @Environment(AppModel.self) private var model
     @State private var editorContext: DraftEditorContext?
+    @State private var showingInfo = false
 
     var body: some View {
         NavigationStack {
@@ -42,7 +43,6 @@ struct DraftListView: View {
                         if model.drafts.isEmpty {
                             emptyState
                         } else {
-                            draftCount
                             ForEach(model.drafts) { draft in
                                 NavigationLink(value: draft.id) {
                                     DraftCard(draft: draft)
@@ -56,7 +56,6 @@ struct DraftListView: View {
                                     }
                                 }
                             }
-                            privateNotice
                         }
                     }
                     .padding(.horizontal, 18)
@@ -72,64 +71,50 @@ struct DraftListView: View {
             .sheet(item: $editorContext) { context in
                 DraftEditorView(context: context)
             }
+            .sheet(isPresented: $showingInfo) {
+                DataInfoView()
+            }
         }
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 7) {
-                    SignalDot(color: RadarTheme.orange)
-                    Text("TOPICRADAR")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .tracking(1.8)
-                        .foregroundStyle(RadarTheme.accent)
-                    Text("· 草稿")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(RadarTheme.muted)
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Text("TOPICRADAR")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .tracking(1.8)
+                    .foregroundStyle(RadarTheme.accent)
+                Spacer()
+                RadarInfoButton { showingInfo = true }
+            }
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("草稿")
+                        .font(.system(size: 33, weight: .heavy, design: .rounded))
+                        .foregroundStyle(RadarTheme.text)
+                        .tracking(-0.6)
+                    if !model.drafts.isEmpty {
+                        Text("\(model.drafts.count) 份草稿")
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .foregroundStyle(RadarTheme.secondary)
+                    }
                 }
-                Text("先写出来，\n再让系统挑刺。")
-                    .font(.system(size: 31, weight: .heavy, design: .rounded))
-                    .foregroundStyle(RadarTheme.text)
-                    .lineSpacing(-1)
-                    .tracking(-0.4)
-                Text("标题 + 标签，保存后按当前快照自检。")
-                    .font(.system(size: 13))
-                    .foregroundStyle(RadarTheme.secondary)
+                Spacer()
+                Button {
+                    editorContext = DraftEditorContext()
+                } label: {
+                    Label("新草稿", systemImage: "plus")
+                }
+                .buttonStyle(RadarPrimaryButtonStyle(compact: true))
             }
-            Spacer(minLength: 0)
-            Button {
-                editorContext = DraftEditorContext()
-            } label: {
-                Label("新草稿", systemImage: "plus")
-            }
-            .buttonStyle(RadarPrimaryButtonStyle(compact: true))
-            .padding(.top, 20)
         }
-    }
-
-    private var draftCount: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("\(model.drafts.count)")
-                .font(.system(size: 20, weight: .heavy, design: .rounded))
-                .foregroundStyle(RadarTheme.text)
-                .monospacedDigit()
-            Text("份草稿")
-                .font(.system(size: 12))
-                .foregroundStyle(RadarTheme.secondary)
-            Spacer()
-            Text("按最近修改排序")
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
-                .foregroundStyle(RadarTheme.muted)
-        }
-        .padding(.top, 4)
     }
 
     private var emptyState: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 12) {
             EmptyRadarView(
                 title: "还没有视频草稿",
-                message: "先写下你的标题，再挑 1–5 个标签。\n保存之后，系统会按当前热门快照打分。"
+                message: "写一个标题，选上标签。"
             )
             Button {
                 editorContext = DraftEditorContext()
@@ -146,26 +131,7 @@ struct DraftListView: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(RadarSecondaryButtonStyle())
-
-            HStack(spacing: 8) {
-                Image(systemName: "lock.fill")
-                Text("草稿只存在这台设备的本地文件里，不上传，不需要登录。")
-            }
-            .font(.system(size: 10.5))
-            .foregroundStyle(RadarTheme.muted)
-            .padding(.top, 3)
-            .multilineTextAlignment(.center)
         }
-    }
-
-    private var privateNotice: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "lock.fill")
-            Text("草稿与评分历史只保存在本机；点开草稿可以编辑、复评、导出体检卡。")
-        }
-        .font(.system(size: 10.5))
-        .foregroundStyle(RadarTheme.muted)
-        .padding(.top, 4)
     }
 }
 
@@ -221,6 +187,7 @@ struct DraftDetailView: View {
     @State private var historyRecord: DraftScoreRecord?
     @State private var showDeleteConfirmation = false
     @State private var feedback: String?
+    @State private var showingInfo = false
 
     private var draft: Draft? { model.draft(with: draftID) }
 
@@ -238,10 +205,9 @@ struct DraftDetailView: View {
                         if let latest = draft.latestScore {
                             DraftScoreBody(record: latest)
                         } else {
-                            EmptyRadarView(title: "尚未有评分记录", message: "返回编辑草稿并重新保存，以生成第一条系统评分。")
+                            EmptyRadarView(title: "暂无评分", message: "重新保存草稿后会生成评分。")
                         }
                         historySection(draft)
-                        footerNote
                         deleteButton
                     }
                     .padding(.horizontal, 18)
@@ -260,6 +226,11 @@ struct DraftDetailView: View {
         .toolbarBackground(RadarTheme.backgroundDeep.opacity(0.96), for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                RadarInfoButton { showingInfo = true }
+            }
+        }
         .sheet(item: $editorContext) { context in
             DraftEditorView(context: context)
         }
@@ -270,6 +241,9 @@ struct DraftDetailView: View {
         .sheet(item: $historyRecord) { record in
             ScoreRecordSheet(record: record)
                 .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showingInfo) {
+            DataInfoView()
         }
         .alert("删除这份草稿？", isPresented: $showDeleteConfirmation) {
             Button("取消", role: .cancel) {}
@@ -315,7 +289,7 @@ struct DraftDetailView: View {
             Button {
                 let updated = model.rescoreDraft(draft.id)
                 withAnimation(.snappy) {
-                    feedback = updated?.latestScore.map { "已追加一条复评记录 · \($0.total?.radarScoreText ?? "样本不足")" }
+                    feedback = updated?.latestScore.map { "已追加一条复评记录 · \($0.total?.radarScoreText ?? "—")" }
                 }
             } label: {
                 Label("复评", systemImage: "arrow.clockwise")
@@ -353,9 +327,9 @@ struct DraftDetailView: View {
     private func historySection(_ draft: Draft) -> some View {
         let records = Array(draft.scoreRecords.reversed())
         return VStack(alignment: .leading, spacing: 10) {
-            SectionHeading(title: "评分历史", subtitle: "每次评分都带着当时的快照版本；旧分不覆盖。")
+            SectionHeading(title: "评分历史")
             if records.isEmpty {
-                Text("还没有记录。")
+                Text("暂无记录")
                     .font(.system(size: 12))
                     .foregroundStyle(RadarTheme.secondary)
             } else {
@@ -399,19 +373,6 @@ struct DraftDetailView: View {
         .radarCard(padding: 14)
     }
 
-    private var footerNote: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("复评说明")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(RadarTheme.secondary)
-            Text("「复评」会用当前已加载的最新快照重新计算同一份标题与标签，并追加记录。若数据源没有变化，分数也会相同。不同快照下的分差，只说明样本变了，不代表作品变好或变差。")
-                .font(.system(size: 10.5))
-                .foregroundStyle(RadarTheme.muted)
-                .lineSpacing(2)
-        }
-        .radarCard(padding: 14, radius: 16, fill: RadarTheme.surface.opacity(0.55))
-    }
-
     private var deleteButton: some View {
         Button(role: .destructive) {
             showDeleteConfirmation = true
@@ -440,6 +401,7 @@ struct DraftEditorView: View {
     @State private var savedDraft: Draft?
     @State private var errorMessage: String?
     @State private var shareRecord: DraftScoreRecord?
+    @State private var showingInfo = false
 
     init(context: DraftEditorContext) {
         self.context = context
@@ -482,11 +444,17 @@ struct DraftEditorView: View {
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(RadarTheme.secondary)
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    RadarInfoButton { showingInfo = true }
+                }
             }
             .safeAreaInset(edge: .bottom) { bottomBar }
             .sheet(item: $shareRecord) { record in
                 ShareCardSheet(record: record)
                     .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $showingInfo) {
+                DataInfoView()
             }
         }
         .presentationDragIndicator(.visible)
@@ -496,18 +464,6 @@ struct DraftEditorView: View {
 
     private var editorContent: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                SectionLabel(text: "SELF CHECK")
-                Text("先写你自己的，\n再让系统算。")
-                    .font(.system(size: 29, weight: .heavy, design: .rounded))
-                    .foregroundStyle(RadarTheme.text)
-                    .lineSpacing(-1)
-                Text("保存后立刻用当前快照做一次草稿自检。分数是相对排序，不是爆款概率。")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(RadarTheme.secondary)
-                    .lineSpacing(2)
-            }
-
             titleCard
             tagsCard
 
@@ -524,13 +480,6 @@ struct DraftEditorView: View {
                 .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(RadarTheme.orange.opacity(0.08)))
             }
 
-            HStack(spacing: 8) {
-                Image(systemName: "info.circle")
-                Text("评分在保存后自动产生。之后草稿本里可以复评，历史记录不会覆盖。")
-            }
-            .font(.system(size: 10.5))
-            .foregroundStyle(RadarTheme.muted)
-            .lineSpacing(2)
         }
     }
 
@@ -554,9 +503,6 @@ struct DraftEditorView: View {
                         title = String(newValue.prefix(80))
                     }
                 }
-            Text("先把封面上的那句话写清楚。这里不提供「生成爆款标题」。")
-                .font(.system(size: 10.5))
-                .foregroundStyle(RadarTheme.muted)
         }
         .radarCard(padding: 16)
     }
@@ -572,7 +518,7 @@ struct DraftEditorView: View {
             }
 
             if selectedTags.isEmpty {
-                Text("还没有标签。输入一个，或者点下面的「标签抽卡」。")
+                Text("添加一个标签，或点「标签抽卡」。")
                     .font(.system(size: 12))
                     .foregroundStyle(RadarTheme.secondary)
                     .padding(.vertical, 2)
@@ -669,7 +615,7 @@ struct DraftEditorView: View {
             return
         }
         guard selectedTags.count < 5 else {
-            errorMessage = "最多添加 5 个标签，避免用堆标签代替选题。"
+            errorMessage = "最多添加 5 个标签。"
             return
         }
         selectedTags.append(display)
@@ -684,7 +630,7 @@ struct DraftEditorView: View {
     private func drawTags() {
         let pool = model.drawTagNames(limit: 3)
         guard !pool.isEmpty else {
-            errorMessage = "当前快照里没有可抽的标签。"
+            errorMessage = "暂无可抽的标签。"
             return
         }
         withAnimation(.snappy(duration: 0.22)) {
@@ -697,7 +643,7 @@ struct DraftEditorView: View {
         guard canSave else {
             errorMessage = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? "先写一个标题，再保存。"
-                : "至少选 1 个标签，系统才能看标签样本。"
+                : "至少添加一个标签。"
             return
         }
         guard let draft = model.saveDraft(
@@ -706,7 +652,7 @@ struct DraftEditorView: View {
             tags: selectedTags,
             inspirationBVID: context.inspirationBVID
         ) else {
-            errorMessage = "保存失败：没有可用的当前快照。"
+            errorMessage = "保存失败，请重试。"
             return
         }
         currentDraftID = draft.id
@@ -740,28 +686,14 @@ struct DraftEditorView: View {
 
             DraftScoreBody(record: record)
 
-            HStack(spacing: 8) {
-                Button {
-                    withAnimation(.snappy) { savedDraft = nil }
-                } label: {
-                    Label("继续修改", systemImage: "pencil")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(RadarSecondaryButtonStyle(compact: true))
-
-                Button {
-                    shareRecord = record
-                } label: {
-                    Label("分享体检卡", systemImage: "square.and.arrow.up")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(RadarSecondaryButtonStyle(compact: true, tint: RadarTheme.teal))
+            Button {
+                withAnimation(.snappy) { savedDraft = nil }
+            } label: {
+                Label("继续修改", systemImage: "pencil")
+                    .frame(maxWidth: .infinity)
             }
+            .buttonStyle(RadarSecondaryButtonStyle(compact: true))
 
-            Text("再去草稿本里点开这份草稿，可以用最新快照复评并查看完整评分历史。")
-                .font(.system(size: 10.5))
-                .foregroundStyle(RadarTheme.muted)
-                .lineSpacing(2)
         }
     }
 
@@ -820,10 +752,7 @@ struct DraftScoreBody: View {
         VStack(alignment: .leading, spacing: 14) {
             hero
             breakdown
-            if !record.notes.isEmpty {
-                notesCard
-            }
-            Text("数据快照 \(record.snapshotAt.radarDateText) · 规则 \(record.rulesVersion) · 生成于 \(record.createdAt.radarDateText)")
+            Text("快照 \(record.snapshotAt.radarDateText) · 规则 \(record.rulesVersion)")
                 .font(.system(size: 9.5, design: .monospaced))
                 .foregroundStyle(RadarTheme.muted)
                 .lineLimit(2)
@@ -835,7 +764,7 @@ struct DraftScoreBody: View {
             ScoreRing(score: record.total, size: 106, lineWidth: 9)
             VStack(alignment: .leading, spacing: 6) {
                 SectionLabel(text: "DRAFT SCORE")
-                Text(record.total == nil ? "样本不足，尚未出总分" : "草稿自检分")
+                Text(record.total == nil ? "暂无总分" : "草稿自检分")
                     .font(.system(size: 18, weight: .bold, design: .rounded))
                     .foregroundStyle(RadarTheme.text)
                 if let total = record.total {
@@ -843,12 +772,6 @@ struct DraftScoreBody: View {
                         .font(.system(size: 14, weight: .semibold, design: .monospaced))
                         .foregroundStyle(RadarTheme.accent)
                 }
-                Text(record.total == nil
-                     ? "已有分项见下方；缺样本的项不按 0 分计算。"
-                     : "当前快照里的相对排序，不是爆款概率。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(RadarTheme.secondary)
-                    .lineSpacing(2)
                 Text("加权覆盖 \(record.coverage.radarPercentText)")
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(RadarTheme.muted)
@@ -859,41 +782,12 @@ struct DraftScoreBody: View {
 
     private var breakdown: some View {
         VStack(alignment: .leading, spacing: 11) {
-            SectionHeading(title: "分项", subtitle: "先看分数来自哪里，再看总分。")
+            SectionHeading(title: "分项")
             ForEach(record.lines) { line in
                 DraftScoreLineRow(line: line)
             }
-            RadarDivider()
-            HStack {
-                Text("总分 = 各项得分 × 权重之和")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(RadarTheme.muted)
-                Spacer()
-                Text(record.total?.radarScoreText ?? "—")
-                    .font(.system(size: 16, weight: .heavy, design: .rounded))
-                    .foregroundStyle(record.total == nil ? RadarTheme.secondary : RadarTheme.accent)
-            }
         }
         .radarCard(padding: 16)
-    }
-
-    private var notesCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 11))
-                Text("需要知道的限制")
-                    .font(.system(size: 11, weight: .semibold))
-            }
-            .foregroundStyle(RadarTheme.orange)
-            ForEach(Array(record.notes.enumerated()), id: \.offset) { _, note in
-                Text("· \(note)")
-                    .font(.system(size: 11))
-                    .foregroundStyle(RadarTheme.secondary)
-                    .lineSpacing(2)
-            }
-        }
-        .radarCard(padding: 14, radius: 16, fill: RadarTheme.orange.opacity(0.055))
     }
 }
 
@@ -943,10 +837,6 @@ struct DraftScoreLineRow: View {
             }
             .frame(height: 5)
 
-            Text(line.detail)
-                .font(.system(size: 10.5))
-                .foregroundStyle(RadarTheme.muted)
-                .lineLimit(2)
         }
     }
 }

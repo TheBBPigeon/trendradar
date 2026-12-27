@@ -15,6 +15,7 @@ struct FeedView: View {
     @State private var filter: FeedFilter = .all
     @State private var showingInfo = false
     @State private var showingDomainEditor = false
+    @State private var refreshError: String?
 
     private var analysis: AnalysisData? { model.analysis }
 
@@ -24,30 +25,28 @@ struct FeedView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
                         heroHeader
-                        dataStatusCard
 
                         if let analysis {
                             domainSummary
                             RadarSearchField(placeholder: "搜标题、UP 或标签", text: $searchText)
                             filterStrip(analysis: analysis)
-                            resultsHeader(analysis: analysis)
 
                             if filteredVideos.isEmpty {
                                 EmptyRadarView(
                                     title: "没有匹配的雷达信号",
-                                    message: "换一个关键词，或先调整「我的领域」和筛选条件。"
+                                    message: "换个关键词或筛选条件。"
                                 )
                             } else {
                                 ForEach(filteredVideos) { video in
                                     NavigationLink(value: video.id) {
-                                        VideoCard(video: video, snapshotCount: analysis.snapshotCount)
+                                        VideoCard(video: video)
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityIdentifier("feedCard-\(video.id)")
                                 }
                             }
                         } else {
-                            EmptyRadarView(title: "暂无数据", message: "加载完成后，热点会出现在这里。")
+                            EmptyRadarView(title: "暂无数据", message: "稍后再试。")
                         }
                     }
                     .padding(.horizontal, 18)
@@ -55,7 +54,10 @@ struct FeedView: View {
                     .padding(.bottom, 28)
                 }
                 .scrollIndicators(.hidden)
-                .refreshable { await model.refresh() }
+                .refreshable {
+                    await model.refresh()
+                    refreshError = model.dataWarning
+                }
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { bvid in
@@ -67,80 +69,39 @@ struct FeedView: View {
             .sheet(isPresented: $showingDomainEditor) {
                 DomainEditorView()
             }
+            .alert("刷新失败", isPresented: Binding(
+                get: { refreshError != nil },
+                set: { if !$0 { refreshError = nil } }
+            )) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text("请稍后再试。")
+            }
         }
     }
 
     // MARK: - Header
 
     private var heroHeader: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 7) {
-                    SignalDot()
-                    Text("TOPICRADAR")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .tracking(1.8)
-                        .foregroundStyle(RadarTheme.accent)
-                    Text("· 榜单")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(RadarTheme.muted)
-                }
-                Text("今天，拍什么？")
-                    .font(.system(size: 34, weight: .heavy, design: .rounded))
-                    .foregroundStyle(RadarTheme.text)
-                    .tracking(-0.6)
-                Text("从整站热门里，找到和你这一行有关的那一条。")
-                    .font(.system(size: 13))
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Text("TOPICRADAR")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .tracking(1.8)
+                    .foregroundStyle(RadarTheme.accent)
+                Spacer()
+                RadarInfoButton { showingInfo = true }
+            }
+            Text("今天，拍什么？")
+                .font(.system(size: 33, weight: .heavy, design: .rounded))
+                .foregroundStyle(RadarTheme.text)
+                .tracking(-0.6)
+            if let latest = analysis?.latest {
+                Text("B站热门 · \(latest.capturedAt.radarDateText) · \(latest.items.count) 条")
+                    .font(.system(size: 11.5, design: .monospaced))
                     .foregroundStyle(RadarTheme.secondary)
-                    .lineSpacing(2)
-            }
-            Spacer(minLength: 0)
-            Button {
-                showingInfo = true
-            } label: {
-                RadarMark(size: 44, tint: RadarTheme.accent, lineWidth: 1.1)
-                    .padding(6)
-                    .background(Circle().fill(Color.white.opacity(0.035)))
-                    .overlay(Circle().stroke(RadarTheme.line, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("数据说明")
-        }
-    }
-
-    private var dataStatusCard: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                SectionLabel(text: "SNAPSHOT")
-                if let latest = analysis?.latest {
-                    Text("数据截至 \(latest.capturedAt.radarDateText)")
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundStyle(RadarTheme.text)
-                    Text("B站热门 · \(analysis?.snapshotCount ?? 0) 份快照 · 样本 \(latest.items.count) 条")
-                        .font(.system(size: 11))
-                        .foregroundStyle(RadarTheme.secondary)
-                } else {
-                    Text("等待数据")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(RadarTheme.secondary)
-                }
-            }
-            Spacer(minLength: 0)
-            VStack(alignment: .trailing, spacing: 5) {
-                HStack(spacing: 5) {
-                    SignalDot(color: model.isDataOlderThanExpected ? RadarTheme.orange : RadarTheme.accent, size: 6)
-                    Text(model.routeDescription)
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(RadarTheme.text)
-                }
-                if let age = model.latestDataAge {
-                    Text(age < 3600 ? "\(max(1, Int(age / 60))) 分钟前" : "\(Int(age / 3600)) 小时前")
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(model.isDataOlderThanExpected ? RadarTheme.orange : RadarTheme.muted)
-                }
             }
         }
-        .radarCard(padding: 14, radius: 18, fill: RadarTheme.surface.opacity(0.88))
     }
 
     private var domainSummary: some View {
@@ -210,23 +171,6 @@ struct FeedView: View {
                 }
             }
         }
-    }
-
-    private func resultsHeader(analysis: AnalysisData) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("\(filteredVideos.count)")
-                .font(.system(size: 20, weight: .heavy, design: .rounded))
-                .foregroundStyle(RadarTheme.text)
-                .monospacedDigit()
-            Text("条信号")
-                .font(.system(size: 12))
-                .foregroundStyle(RadarTheme.secondary)
-            Spacer()
-            Text("按 B 站热门流顺序")
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
-                .foregroundStyle(RadarTheme.muted)
-        }
-        .padding(.top, 2)
     }
 
     // MARK: - Data
@@ -340,7 +284,6 @@ struct VideoTrendBadge: View {
 
 struct VideoCard: View {
     let video: VideoInsight
-    let snapshotCount: Int
 
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
@@ -364,29 +307,16 @@ struct VideoCard: View {
                 CoverThumb(urlString: video.item.coverURL)
             }
 
-            HStack(spacing: 0) {
-                TagFlowText(tags: video.item.tags, limit: 3)
-                Spacer(minLength: 4)
-                Text(video.item.category.isEmpty ? "热门" : video.item.category)
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(RadarTheme.muted)
-                    .lineLimit(1)
-            }
+            TagFlowText(tags: video.item.tags, limit: 3)
 
             HStack(spacing: 13) {
                 StatValue(icon: "play.fill", text: video.item.stats.views.radarCompact)
                 StatValue(icon: "hand.thumbsup.fill", text: video.item.stats.likes.radarCompact)
                 StatValue(icon: "star.fill", text: video.item.stats.favorites.radarCompact)
-                if video.isNew {
-                    Spacer()
-                    Text("相对上一份快照")
-                        .font(.system(size: 9.5, design: .monospaced))
-                        .foregroundStyle(RadarTheme.muted)
-                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .radarCard(padding: 14, radius: 21)
-        .contentShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
+        .radarCard(padding: 15, radius: 20)
+        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }

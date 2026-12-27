@@ -25,6 +25,7 @@ struct StatsView: View {
     @State private var onlyScored = false
     @State private var selectedTag: TagStat?
     @State private var showingInfo = false
+    @State private var refreshError: String?
 
     private var analysis: AnalysisData? { model.analysis }
 
@@ -34,7 +35,6 @@ struct StatsView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
                         header
-                        explanationCard
                         RadarSearchField(placeholder: "搜标签，如 AI、学习、游戏", text: $searchText)
                         sortAndFilter
                         resultSummary
@@ -43,7 +43,7 @@ struct StatsView: View {
                             if displayedTags.isEmpty {
                                 EmptyRadarView(
                                     title: "没有找到这个标签",
-                                    message: "换个写法，或关掉「只看可评分」；标签不做自动语义合并。"
+                                    message: "换个写法，或关闭「有分数」。"
                                 )
                             } else {
                                 ForEach(displayedTags) { tag in
@@ -57,7 +57,7 @@ struct StatsView: View {
                                 }
                             }
                         } else {
-                            EmptyRadarView(title: "暂无统计", message: "数据加载后，标签会在这里聚起来。")
+                            EmptyRadarView(title: "暂无统计", message: "稍后再试。")
                         }
                     }
                     .padding(.horizontal, 18)
@@ -65,7 +65,10 @@ struct StatsView: View {
                     .padding(.bottom, 28)
                 }
                 .scrollIndicators(.hidden)
-                .refreshable { await model.refresh() }
+                .refreshable {
+                    await model.refresh()
+                    refreshError = model.dataWarning
+                }
             }
             .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $selectedTag) { tag in
@@ -76,103 +79,78 @@ struct StatsView: View {
             .sheet(isPresented: $showingInfo) {
                 DataInfoView()
             }
+            .alert("刷新失败", isPresented: Binding(
+                get: { refreshError != nil },
+                set: { if !$0 { refreshError = nil } }
+            )) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text("请稍后再试。")
+            }
         }
     }
 
     // MARK: - Header
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 7) {
-                    SignalDot(color: RadarTheme.teal)
-                    Text("TOPICRADAR")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .tracking(1.8)
-                        .foregroundStyle(RadarTheme.accent)
-                    Text("· 统计")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(RadarTheme.muted)
-                }
-                Text("标签在往哪儿走？")
-                    .font(.system(size: 31, weight: .heavy, design: .rounded))
-                    .foregroundStyle(RadarTheme.text)
-                    .tracking(-0.4)
-                    .minimumScaleFactor(0.85)
-                Text("把一条条热门，收成一个个能搜的标签。")
-                    .font(.system(size: 13))
-                    .foregroundStyle(RadarTheme.secondary)
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Text("TOPICRADAR")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .tracking(1.8)
+                    .foregroundStyle(RadarTheme.accent)
+                Spacer()
+                RadarInfoButton { showingInfo = true }
             }
-            Spacer(minLength: 0)
-            Button {
-                showingInfo = true
-            } label: {
-                Image(systemName: "info.circle")
-                    .font(.system(size: 16, weight: .semibold))
+            Text("标签趋势")
+                .font(.system(size: 33, weight: .heavy, design: .rounded))
+                .foregroundStyle(RadarTheme.text)
+                .tracking(-0.6)
+            if let analysis {
+                Text("来自 \(analysis.latest.items.count) 条热门")
+                    .font(.system(size: 11.5, design: .monospaced))
                     .foregroundStyle(RadarTheme.secondary)
-                    .frame(width: 38, height: 38)
-                    .background(Circle().fill(Color.white.opacity(0.04)))
-                    .overlay(Circle().stroke(RadarTheme.line, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("数据说明")
-        }
-    }
-
-    private var explanationCard: some View {
-        HStack(alignment: .top, spacing: 11) {
-            RadarMark(size: 44, tint: RadarTheme.teal, lineWidth: 1)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("不是「谁刷得多」的排行榜")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(RadarTheme.text)
-                Text("综合分把名次、观看、互动率与相对上一份快照的趋势放在同一把尺子上；小样本单独标注，不补假数据。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(RadarTheme.secondary)
-                    .lineSpacing(2)
             }
         }
-        .radarCard(padding: 14, radius: 18, fill: RadarTheme.surface.opacity(0.88))
     }
 
     private var sortAndFilter: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
-                    ForEach(TagSort.allCases) { option in
-                        Button {
-                            withAnimation(.snappy(duration: 0.2)) { sort = option }
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: option.icon)
-                                    .font(.system(size: 10, weight: .semibold))
-                                Text(option.rawValue)
-                            }
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .foregroundStyle(sort == option ? RadarTheme.accentInk : RadarTheme.secondary)
-                            .padding(.horizontal, 11)
-                            .frame(height: 32)
-                            .background(Capsule().fill(sort == option ? RadarTheme.accent : Color.white.opacity(0.055)))
-                            .overlay(Capsule().stroke(sort == option ? Color.clear : RadarTheme.line, lineWidth: 1))
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 7) {
+                ForEach(TagSort.allCases) { option in
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) { sort = option }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: option.icon)
+                                .font(.system(size: 10, weight: .semibold))
+                            Text(option.rawValue)
                         }
-                        .buttonStyle(.plain)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(sort == option ? RadarTheme.accentInk : RadarTheme.secondary)
+                        .padding(.horizontal, 11)
+                        .frame(height: 32)
+                        .background(Capsule().fill(sort == option ? RadarTheme.accent : Color.white.opacity(0.055)))
+                        .overlay(Capsule().stroke(sort == option ? Color.clear : RadarTheme.line, lineWidth: 1))
                     }
+                    .buttonStyle(.plain)
                 }
-            }
 
-            Button {
-                withAnimation(.snappy(duration: 0.2)) { onlyScored.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: onlyScored ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(onlyScored ? RadarTheme.accent : RadarTheme.muted)
-                    Text("只看能算出完整综合分的标签")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(RadarTheme.secondary)
-                    Spacer()
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) { onlyScored.toggle() }
+                } label: {
+                    Text("有分数")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(onlyScored ? RadarTheme.accentInk : RadarTheme.secondary)
+                    .padding(.horizontal, 10)
+                    .frame(height: 32)
+                    .background(Capsule().fill(onlyScored ? RadarTheme.teal : Color.white.opacity(0.055)))
+                    .overlay(Capsule().stroke(onlyScored ? Color.clear : RadarTheme.line, lineWidth: 1))
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("只看有综合分的标签")
+                .accessibilityValue(onlyScored ? "已开启" : "已关闭")
             }
-            .buttonStyle(.plain)
         }
     }
 
@@ -182,13 +160,10 @@ struct StatsView: View {
                 .font(.system(size: 20, weight: .heavy, design: .rounded))
                 .foregroundStyle(RadarTheme.text)
                 .monospacedDigit()
-            Text("个标签 · 至少出现 2 条关联视频")
+            Text("个标签")
                 .font(.system(size: 11.5))
                 .foregroundStyle(RadarTheme.secondary)
             Spacer()
-            Text("Top 200")
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
-                .foregroundStyle(RadarTheme.muted)
         }
         .padding(.top, 2)
     }
@@ -301,7 +276,6 @@ struct TagDetailView: View {
                     if !topVideos.isEmpty {
                         representativeVideos
                     }
-                    explanation
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
@@ -358,7 +332,7 @@ struct TagDetailView: View {
 
     private var representativeVideos: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionHeading(title: "代表视频", subtitle: "综合分取可评分关联视频 Top 3 的平均；当前展示 \(topVideos.count) 条")
+            SectionHeading(title: "代表视频")
             ForEach(Array(topVideos.enumerated()), id: \.element.id) { index, video in
                 HStack(alignment: .top, spacing: 10) {
                     Text("0\(index + 1)")
@@ -385,19 +359,4 @@ struct TagDetailView: View {
         .radarCard(padding: 16)
     }
 
-    private var explanation: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            SectionHeading(title: "这把尺子怎么算")
-            Text("• 综合分：取标签下可评分视频的 VideoScore Top 3 平均。\n• 单条视频分：当前名次 25、观看 15、点赞 10、收藏 10、投币 10、升降趋势 30；缺失分项不按 0 分计算。\n• 当前热度指数只使用前五个当前分项，重新归一化到 100。\n• 上升指数：当前热度 Top 3 视频的趋势分均值。\n• 少于 80% 权重的证据时，不出该视频的总分。")
-                .font(.system(size: 11.5))
-                .foregroundStyle(RadarTheme.secondary)
-                .lineSpacing(4)
-
-            Text("标签合并只做 NFKC、大小写 / 空格规范化；不把 AI 和 AI 绘画自动合并。")
-                .font(.system(size: 10.5))
-                .foregroundStyle(RadarTheme.muted)
-                .lineSpacing(2)
-        }
-        .radarCard(padding: 16, fill: RadarTheme.surface.opacity(0.72))
-    }
 }

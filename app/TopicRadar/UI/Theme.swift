@@ -17,7 +17,7 @@ enum RadarTheme {
     static let backgroundDeep = Color(hex: 0x030906)
     static let surface = Color(hex: 0x0F2019)
     static let surfaceHigh = Color(hex: 0x152C22)
-    static let line = Color.white.opacity(0.085)
+    static let line = Color.white.opacity(0.07)
     static let text = Color(hex: 0xF3F8EF)
     static let secondary = Color(hex: 0xA4B6AA)
     static let muted = Color(hex: 0x718579)
@@ -31,34 +31,18 @@ enum RadarTheme {
 
 struct AppBackground: View {
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [RadarTheme.backgroundDeep, RadarTheme.background, Color(hex: 0x0B2118)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
+        LinearGradient(
+            colors: [Color(hex: 0x07130E), Color(hex: 0x040A07)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .overlay(alignment: .topTrailing) {
+            RadialGradient(
+                colors: [RadarTheme.accent.opacity(0.07), .clear],
+                center: .topTrailing,
+                startRadius: 0,
+                endRadius: 420
             )
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [RadarTheme.accent.opacity(0.14), RadarTheme.accent.opacity(0.0)],
-                        center: .center,
-                        startRadius: 0,
-                        endRadius: 190
-                    )
-                )
-                .frame(width: 380, height: 380)
-                .offset(x: 152, y: -330)
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [RadarTheme.teal.opacity(0.08), RadarTheme.teal.opacity(0.0)],
-                        center: .center,
-                        startRadius: 0,
-                        endRadius: 160
-                    )
-                )
-                .frame(width: 320, height: 320)
-                .offset(x: -180, y: 320)
         }
         .ignoresSafeArea()
     }
@@ -153,8 +137,8 @@ struct FlowLayout: Layout {
 
 struct RadarCardModifier: ViewModifier {
     var padding: CGFloat = 16
-    var radius: CGFloat = 22
-    var fill: Color = RadarTheme.surface.opacity(0.93)
+    var radius: CGFloat = 20
+    var fill: Color = RadarTheme.surface.opacity(0.92)
 
     func body(content: Content) -> some View {
         content
@@ -171,7 +155,7 @@ struct RadarCardModifier: ViewModifier {
 }
 
 extension View {
-    func radarCard(padding: CGFloat = 16, radius: CGFloat = 22, fill: Color = RadarTheme.surface.opacity(0.93)) -> some View {
+    func radarCard(padding: CGFloat = 16, radius: CGFloat = 20, fill: Color = RadarTheme.surface.opacity(0.92)) -> some View {
         modifier(RadarCardModifier(padding: padding, radius: radius, fill: fill))
     }
 }

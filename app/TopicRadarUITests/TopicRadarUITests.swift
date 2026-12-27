@@ -16,7 +16,7 @@ final class TopicRadarUITests: XCTestCase {
         let tab = app.tabBars.buttons["草稿"]
         XCTAssertTrue(tab.waitForExistence(timeout: 10), "Draft tab missing. UI: \(app.debugDescription)")
         tab.tap()
-        XCTAssertTrue(app.staticTexts["草稿"].exists || app.staticTexts["先写出来，\n再让系统挑刺。"].exists)
+        XCTAssertTrue(app.staticTexts["草稿"].waitForExistence(timeout: 5))
     }
 
     func testFeedStatsDraftsScreens() throws {
@@ -30,7 +30,7 @@ final class TopicRadarUITests: XCTestCase {
         let statsTab = app.tabBars.buttons["统计"]
         XCTAssertTrue(statsTab.waitForExistence(timeout: 10), "Stats tab missing")
         statsTab.tap()
-        XCTAssertTrue(app.staticTexts["标签在往哪儿走？"].waitForExistence(timeout: 20), "Stats did not appear")
+        XCTAssertTrue(app.staticTexts["标签趋势"].waitForExistence(timeout: 20), "Stats did not appear")
         shot("02-stats")
 
         openDraftsTab(app)
@@ -122,11 +122,11 @@ final class TopicRadarUITests: XCTestCase {
         let back = app.navigationBars.buttons.element(boundBy: 0)
         back.tap()
 
-        let infoButton = app.buttons["数据说明"]
+        let infoButton = app.buttons["说明"]
         XCTAssertTrue(infoButton.waitForExistence(timeout: 5))
         infoButton.tap()
-        XCTAssertTrue(app.navigationBars["数据说明"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["这些数字从哪来？"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["说明"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["信息与说明"].waitForExistence(timeout: 5))
         shot("14-data-info")
         app.buttons["关闭"].firstMatch.tap()
 
@@ -153,10 +153,10 @@ final class TopicRadarUITests: XCTestCase {
         app.launch()
 
         XCTAssertTrue(app.staticTexts["今天，拍什么？"].waitForExistence(timeout: 30), "Remote route did not load feed")
-        let infoButton = app.buttons["数据说明"]
+        let infoButton = app.buttons["说明"]
         XCTAssertTrue(infoButton.waitForExistence(timeout: 10))
         infoButton.tap()
-        XCTAssertTrue(app.navigationBars["数据说明"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["说明"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["远程静态包 · HTTP(S)"].waitForExistence(timeout: 10), "App did not switch to remote route")
         XCTAssertTrue(app.staticTexts["URLSession 拉取远程静态数据包"].exists)
         shot("16-remote-route")
@@ -184,6 +184,31 @@ final class TopicRadarUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["排名轨迹"].waitForExistence(timeout: 5))
         shot("17-persistent-video-timeline")
         XCTAssertTrue(app.staticTexts["在榜 5/8 份"].waitForExistence(timeout: 5), "Timeline should show 5 observed points out of 8")
+    }
+
+    func testInfoPageHoldsMethodAndBoundaryCopy() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-uiTestingReset"]
+        app.launch()
+
+        XCTAssertTrue(app.staticTexts["今天，拍什么？"].waitForExistence(timeout: 30))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "不代表流量承诺")).firstMatch.exists)
+
+        let info = app.buttons["说明"]
+        XCTAssertTrue(info.waitForExistence(timeout: 5))
+        info.tap()
+        XCTAssertTrue(app.navigationBars["说明"].waitForExistence(timeout: 10))
+
+        let scoring = app.staticTexts["草稿评分"]
+        for _ in 0..<10 where !scoring.isHittable { app.swipeUp() }
+        XCTAssertTrue(scoring.isHittable, "Draft scoring section missing from info")
+        XCTAssertTrue(app.staticTexts["视频与标签评分"].isHittable, "Video scoring section missing from info")
+        shot("18-info-scoring")
+
+        let boundary = app.staticTexts["边界与隐私"]
+        for _ in 0..<10 where !boundary.isHittable { app.swipeUp() }
+        XCTAssertTrue(boundary.isHittable, "Boundary section missing from info")
+        shot("19-info-boundary")
     }
 
 }

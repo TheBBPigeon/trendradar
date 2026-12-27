@@ -17,6 +17,7 @@
 - Tab 3 **草稿**：输入标题、手动标签、标签抽卡、保存后系统评分、复评并追加历史；
 - **分享体检卡**：Core Graphics 渲染 1080×1440 PNG；
 - **数据路由**：默认本地 Bundle 种子；已实现并验证 `manifest.json → seed_bundle.json` 的远程静态路由。
+- **界面与说明**：三个 Tab、详情、草稿和分享卡只保留数据与操作；数据边界、评分口径、模型说明和隐私声明统一收进右上角「说明」页。
 
 **还没做的**（不要误认为已上线）：Windows 24h 采集器、Cloudflare Pages 正式部署、真实热词榜、长周期校准、真实设备适配。当前是没有联网请求也能完整演示的本地数据版本。
 
@@ -81,7 +82,7 @@ enum AppRoute {
 
 1. 把 `AppConfig.route` 里的常量改成 `.remote(baseURL: URL(string: "https://<project>.pages.dev")!)`；
 2. 或启动时设置环境变量 `TOPICRADAR_REMOTE_BASE_URL`（开发 / 测试用）；
-3. 重新运行 App。界面会在「数据说明」显示「远程静态包 · HTTP(S)」。
+3. 重新运行 App。界面会在「说明」页显示「远程静态包 · HTTP(S)」。
 
 远程端点约定（已通过本地 HTTP fixture 和模拟器 App 实测）：
 
@@ -109,7 +110,7 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory dist
 # TOPICRADAR_REMOTE_BASE_URL = http://127.0.0.1:8765
 ```
 
-当前 `RemoteDataLoader` 用 `URLSession` + async/await + actor 串行拉 manifest 再拉 bundle；失败时 `DataService` 会回退到 Bundle 种子并提示警告（通过 UI 测试验证成功路线）。这不是最终 Windows 端，也没有部署在公网。实现代码已提交并推送到 `main`；静态数据单独放在 `data` 分支（见下）。
+当前 `RemoteDataLoader` 用 `URLSession` + async/await + actor 串行拉 manifest 再拉 bundle；失败时 `DataService` 会回退到 Bundle 种子，说明页会记录回退原因，手动刷新失败时给出简短错误提示（通过 UI 测试验证成功路线）。这不是最终 Windows 端，也没有部署在公网。实现代码已提交并推送到 `main`；静态数据单独放在 `data` 分支（见下）。
 
 ## data 分支：Cloudflare Pages 的静态数据源
 
@@ -147,7 +148,7 @@ README.md
   - 复评会追加新记录，旧记录不可变。同一快照复评分数会相同；不同快照的分差只说明样本变了。
 - 「新上榜」相对上一份可用快照；间隔 >2×采样间隔时不计算名次差；没有历史就显示样本不足，不插值。
 
-当前规则的完整说明也写在 App 的「数据说明」页和 [完整项目计划](docs/TopicRadar_完整项目计划_v2.md)。
+当前规则的完整说明也写在 App 的「说明」页和 [完整项目计划](docs/TopicRadar_完整项目计划_v2.md)。
 
 ## CoreML、NLP 与分享图
 
@@ -155,7 +156,7 @@ README.md
 - 训练数据 235 条真实标题，标签由关键词规则**弱标注**（不是人工 ground truth）；20% holdout 与规则标签的一致率 87.2%。这是 bootstrap 模型，只作为辅助信息，**不进入草稿评分**。
 - **MVP 不更新模型**：不下载、不重训、不做服务端推理；若要更新，随 App 版本发布。
 - `NLTokenizer`：用于标题分词与标题–标签匹配；详情页有 TF-IDF 关键词及出现次数、标题写法信号。
-- **Core Graphics 分享卡**：`ImageRenderer` 生成 1080×1440 PNG，含标题、标签、总分、四项分数、快照时间、规则版本和「非爆款预测」声明，并用 `ShareLink` 分享。
+- **Core Graphics 分享卡**：`ImageRenderer` 生成 1080×1440 PNG，含标题、标签、总分、四项分数、快照时间与规则版本，并用 `ShareLink` 分享。非预测等边界声明不放在卡片上，统一放在 App 的「说明」页。
 
 ## 复核资料
 
@@ -171,6 +172,9 @@ README.md
 | 草稿编辑 | [draft-editor.jpg](docs/screenshots/draft-editor.jpg) |
 | 系统评分结果 | [draft-score.jpg](docs/screenshots/draft-score.jpg) |
 | 分享体检卡 | [share-card.jpg](docs/screenshots/share-card.jpg) |
+| 说明页 | [data-info.jpg](docs/screenshots/data-info.jpg) |
+| 说明页 · 评分口径 | [info-scoring.jpg](docs/screenshots/info-scoring.jpg) |
+| 说明页 · 模型与边界 | [info-boundary.jpg](docs/screenshots/info-boundary.jpg) |
 
 ## 工程结构与测试
 
@@ -190,7 +194,7 @@ docs/                       完整计划、调研、截图
 最终验证（2026-12-27，iPhone 16 / iOS 18）：
 
 - **单元测试：8/8 通过**。覆盖真实种子解码、标签归一化、趋势计数、分数边界、无样本不出总分、CoreML 离线预测。
-- **UI 测试：5/5 通过**（本地 fixture server 运行中）：榜单/统计/草稿页、详情页、草稿保存与系统评分、复评追加记录、体检卡导出、标签详情、数据说明、搜索与多点在榜时间线、远程 manifest 路由。
+- **UI 测试：6/6 通过**（本地 fixture server 运行中）：榜单/统计/草稿页、详情页、草稿保存与系统评分、复评追加记录、体检卡导出、标签详情、说明页及其评分与边界内容、搜索与多点在榜时间线、远程 manifest 路由。
 - UI 测试的远程路由测试会在本地 fixture server 没有启动时自动 `XCTSkip`；其余测试无需网络。
 
 UI 测试命令：

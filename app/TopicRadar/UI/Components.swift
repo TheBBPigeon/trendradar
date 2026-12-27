@@ -108,6 +108,23 @@ struct SectionLabel: View {
     }
 }
 
+struct RadarInfoButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "info.circle")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(RadarTheme.secondary)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(Color.white.opacity(0.04)))
+                .overlay(Circle().stroke(RadarTheme.line, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("说明")
+    }
+}
+
 struct SectionHeading: View {
     let title: String
     var subtitle: String? = nil

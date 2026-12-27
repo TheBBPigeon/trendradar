@@ -9,13 +9,15 @@ struct DataInfoView: View {
             ZStack {
                 AppBackground()
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 15) {
+                    VStack(alignment: .leading, spacing: 14) {
                         intro
                         routeCard
                         sourceCard
                         snapshotCard
-                        methodCard
-                        modelCard
+                        scoringCard
+                        draftCard
+                        titleModelCard
+                        fieldCard
                         boundaryCard
                     }
                     .padding(.horizontal, 18)
@@ -24,10 +26,10 @@ struct DataInfoView: View {
                 }
                 .scrollIndicators(.hidden)
             }
-            .navigationTitle("数据说明")
+            .navigationTitle("说明")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(RadarTheme.backgroundDeep.opacity(0.96), for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -41,27 +43,20 @@ struct DataInfoView: View {
     }
 
     private var intro: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                SectionLabel(text: "DATA / METHOD")
-                Spacer()
-                Label(model.isRemote ? "REMOTE" : "LOCAL SEED", systemImage: model.isRemote ? "network" : "shippingbox")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundStyle(RadarTheme.accent)
-            }
-            Text("这些数字从哪来？")
+        VStack(alignment: .leading, spacing: 7) {
+            SectionLabel(text: "ABOUT")
+            Text("信息与说明")
                 .font(.system(size: 29, weight: .heavy, design: .rounded))
                 .foregroundStyle(RadarTheme.text)
-            Text("当前开发版使用 8 份真实 B 站热门历史快照。它是一份离线样本，不是实时榜，也不是全站排行榜。")
+            Text("数据、评分与使用边界。")
                 .font(.system(size: 12.5))
                 .foregroundStyle(RadarTheme.secondary)
-                .lineSpacing(3)
         }
     }
 
     private var routeCard: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            SectionHeading(title: "当前数据路由")
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeading(title: "当前数据")
             HStack(spacing: 10) {
                 Image(systemName: model.isRemote ? "antenna.radiowaves.left.and.right" : "shippingbox.fill")
                     .font(.system(size: 18))
@@ -76,14 +71,16 @@ struct DataInfoView: View {
                 }
                 Spacer()
             }
+            if let warning = model.dataWarning {
+                Text(warning)
+                    .font(.system(size: 11))
+                    .foregroundStyle(RadarTheme.orange)
+                    .lineSpacing(2)
+            }
             RadarDivider()
-            Text("远程路由已预留：等 Windows 采集 + Cloudflare Pages 准备好后，把 AppConfig.route 改为 .remote(baseURL: …)，或设置环境变量 TOPICRADAR_REMOTE_BASE_URL。当前没有访问任何远程服务。")
-                .font(.system(size: 11))
-                .foregroundStyle(RadarTheme.secondary)
-                .lineSpacing(2)
             Text("最后成功载入：\(model.lastSuccessfulLoad?.radarDateText ?? "—")")
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundStyle(RadarTheme.muted)
+                .font(.system(size: 10.5))
+                .foregroundStyle(RadarTheme.secondary)
         }
         .radarCard(padding: 15)
     }
@@ -122,7 +119,7 @@ struct DataInfoView: View {
 
     private var snapshotCard: some View {
         VStack(alignment: .leading, spacing: 9) {
-            SectionHeading(title: "8 份快照的观察窗", subtitle: "只显示真实采样点；没有的日期不补。")
+            SectionHeading(title: "采样窗口")
             if let analysis = model.analysis {
                 VStack(spacing: 0) {
                     ForEach(Array(analysis.snapshots.enumerated()), id: \.element.id) { index, snapshot in
@@ -151,31 +148,74 @@ struct DataInfoView: View {
                         if index != analysis.snapshots.count - 1 { RadarDivider() }
                     }
                 }
-                Text("相邻两份间隔约 24 小时；「上一份」是时间上紧邻的可用快照，不是固定 30 分钟。")
+                Text("只显示真实采样点，没有的日期不补。相邻两份间隔约 24 小时；「上一份」是时间上紧邻的可用快照，不是固定 30 分钟。")
                     .font(.system(size: 10.5))
                     .foregroundStyle(RadarTheme.muted)
+                    .lineSpacing(2)
             }
         }
         .radarCard(padding: 15)
     }
 
-    private var methodCard: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            SectionHeading(title: "我们算的到底是什么")
-            infoLine("趋势不是官方热度", "我们用相邻快照里同一 bvid 的名次与出现变化描述「最近发生什么」；没有官方趋势指数。")
-            infoLine("没有把口径相加", "播放、点赞、收藏、投币先各自在同快照内百分位归一化；观看用 log1p，互动用互动率。")
-            infoLine("缺失不当 0", "有效权重不足 80% 时不给视频综合分；没有样本的标签显示「无样本」，草稿总分暂缺。")
-            infoLine("不是爆款预测", "草稿自检分只反映当前这份样本里的可解释特征，不代表未来流量，不构成创作建议。")
-            Text("当前规则：名次 25 · 观看 15 · 点赞 10 · 收藏 10 · 投币 10 · 升降趋势 30；草稿：标签热度 30 · 上升 25 · 标题–标签匹配 25 · 标题写法 20。")
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundStyle(RadarTheme.muted)
+    private var scoringCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeading(title: "视频与标签评分")
+            infoLine("视频分", "名次 25 · 观看 15 · 点赞率 10 · 收藏率 10 · 投币率 10 · 趋势 30。各项在同快照内百分位归一化，观看用 log1p；有效权重不足 80% 时不出该视频的总分。")
+            infoLine("标签综合分", "取该标签下可评分视频的前 3 名平均。当前热度指数只使用名次、观看、点赞率、收藏率、投币率五个当前分项，重新归一化到 100；上升指数是当前热度前 3 条视频的趋势分均值。")
+            infoLine("趋势与名次", "用相邻快照里同一 bvid 的名次变化描述「最近发生什么」，没有官方趋势指数。名次是 B 站热门流返回顺序，不是全站排行榜。")
+            infoLine("标签合并", "只做 NFKC、大小写和空格规范化，不做语义合并；例如 AI 与 AI 绘画是两个标签。")
+            infoLine("缺失样本", "没有样本的标签显示「无样本」，不补数据，也不按 0 分计算。")
+        }
+        .radarCard(padding: 15)
+    }
+
+    private var draftCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeading(title: "草稿评分")
+            infoLine("四项权重", "标签热度 30 · 标签上升 25 · 标题–标签匹配 25 · 标题写法 20。每项先换算到 100 分，再按权重求和。")
+            infoLine("何时不出总分", "标题为空、标签在当前快照没有样本、缺少可比的上升趋势样本或任一分项缺失时，该项显示「无样本」，分项不按 0 分计算；四项不全不出总分。")
+            infoLine("复评", "「复评」会用当前已加载的最新快照重新计算同一份标题与标签，并追加记录。若数据源没有变化，分数也会相同。不同快照下的分差，只说明样本变了，不代表作品变好或变差。")
+            infoLine("如何理解", "草稿自检分只反映当前这份样本里的可解释特征，是相对排序，不是爆款概率，不代表未来流量，也不构成创作建议。")
+            infoLine("保存", "保存后立刻评分，历史分数不覆盖；草稿和评分历史保存在本机 Application Support，不需要登录，也不上传。")
+        }
+        .radarCard(padding: 15)
+    }
+
+    private var titleModelCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeading(title: "标题分析与模型")
+            infoLine("标题写法", "信号只描述标题的表面结构；同时出现的写法不等于因果，更不是流量承诺。")
+            infoLine("标题意图", "CoreML 六类：教程攻略 / 测评避坑 / 清单盘点 / 对比反差 / 情绪故事 / 新闻吃瓜。235 条真实标题用关键词规则弱标注，20% holdout 的规则标签一致率为 87.2%。这是 bootstrap 标签，不是人工标注准确率。意图分类只作辅助标签，不参与评分，置信度不是标题质量分。")
+            infoLine("关键词", "TF-IDF = 词在本标题中的频次 × 该词在当前快照标题中的稀有度。")
+            infoLine("模型更新", "MVP 不更新模型：不下载、不重训，不做远程推理；模型随 App 打包。")
+        }
+        .radarCard(padding: 15)
+    }
+
+    private var fieldCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeading(title: "领域词")
+            Text("领域词会与标题、UP、分区和标签的规范化文字做包含匹配，忽略大小写与空格。它不是语义理解：例如「学习」不会自动找到「备考」。最多添加 5 个，用于筛选「与我相关」并影响标签抽卡。")
+                .font(.system(size: 11))
+                .foregroundStyle(RadarTheme.secondary)
                 .lineSpacing(3)
         }
         .radarCard(padding: 15)
     }
 
+    private var boundaryCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionHeading(title: "边界与隐私")
+            Text("• Bilibili-Analyzer 数据来自公开 B 站热门接口，不是 B 站官方授权或 SLA。\n• 这里使用的是历史日级快照，不是实时数据；最新快照也可能有延迟，不能被当作全站排行榜。\n• 仅用于课程项目与个人学习；不下载视频，不抓评论，不采集个人数据。\n• 远程路由切换后，仍会保留 Bundle 种子作为离线回退。\n• 分享卡在本机生成，使用当前评分记录与草稿标签。")
+                .font(.system(size: 11))
+                .foregroundStyle(RadarTheme.secondary)
+                .lineSpacing(4)
+        }
+        .radarCard(padding: 15, fill: RadarTheme.surface.opacity(0.66))
+    }
+
     private func infoLine(_ title: String, _ body: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 3) {
             Text(title)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(RadarTheme.text)
@@ -184,39 +224,6 @@ struct DataInfoView: View {
                 .foregroundStyle(RadarTheme.secondary)
                 .lineSpacing(2)
         }
-    }
-
-    private var modelCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionHeading(title: "标题意图模型", subtitle: "b · AI / CoreML")
-            HStack(spacing: 8) {
-                Label(TitleIntentClassifier.shared.isAvailable ? "模型已随 App 打包" : "模型不可用",
-                      systemImage: TitleIntentClassifier.shared.isAvailable ? "checkmark.seal.fill" : "xmark.seal")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(TitleIntentClassifier.shared.isAvailable ? RadarTheme.accent : RadarTheme.orange)
-                Spacer()
-            }
-            Text("六类：教程攻略 / 测评避坑 / 清单盘点 / 对比反差 / 情绪故事 / 新闻吃瓜。235 条真实标题用关键词规则弱标注，20% holdout 的规则标签一致率为 87.2%。这是 bootstrap 标签，不是人工标注准确率。")
-                .font(.system(size: 11))
-                .foregroundStyle(RadarTheme.secondary)
-                .lineSpacing(2)
-            Text("MVP 不更新模型：不下载，不远程推理；模型只输出辅助类别，不进入草稿评分权重。")
-                .font(.system(size: 10.5))
-                .foregroundStyle(RadarTheme.muted)
-                .lineSpacing(2)
-        }
-        .radarCard(padding: 15)
-    }
-
-    private var boundaryCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionHeading(title: "边界与隐私")
-            Text("• Bilibili-Analyzer 数据来自公开 B 站热门接口；不是 B 站官方授权或 SLA。\n• 这里使用的是历史日级快照，不是实时数据；最新快照也可能有延迟。\n• 仅用于课程项目与个人学习，不下载视频，不抓评论，不采集个人数据。\n• 草稿和评分历史保存在本机 Application Support，不需要登录，也不上传。\n• 远程路由切换后，仍会保留 Bundle 种子作为离线回退。")
-                .font(.system(size: 11))
-                .foregroundStyle(RadarTheme.secondary)
-                .lineSpacing(4)
-        }
-        .radarCard(padding: 15, fill: RadarTheme.surface.opacity(0.65))
     }
 }
 
@@ -236,15 +243,14 @@ struct DomainEditorView: View {
                 AppBackground()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        VStack(alignment: .leading, spacing: 7) {
+                        VStack(alignment: .leading, spacing: 6) {
                             SectionLabel(text: "MY FIELD")
                             Text("我的领域词")
                                 .font(.system(size: 29, weight: .heavy, design: .rounded))
                                 .foregroundStyle(RadarTheme.text)
-                            Text("最多 5 个。用来筛「与我相关」，也决定标签抽卡偏向哪一组标签。")
+                            Text("最多选 5 个。")
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(RadarTheme.secondary)
-                                .lineSpacing(2)
                         }
 
                         VStack(alignment: .leading, spacing: 12) {
@@ -256,7 +262,7 @@ struct DomainEditorView: View {
                                     .foregroundStyle(RadarTheme.muted)
                             }
                             if terms.isEmpty {
-                                Text("还没有领域词。")
+                                Text("还没有领域词")
                                     .font(.system(size: 12))
                                     .foregroundStyle(RadarTheme.muted)
                             } else {
@@ -310,17 +316,6 @@ struct DomainEditorView: View {
                         }
                         .radarCard(padding: 16)
 
-                        VStack(alignment: .leading, spacing: 7) {
-                            Label("筛选规则是字面匹配", systemImage: "text.magnifyingglass")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(RadarTheme.secondary)
-                            Text("领域词会与标题、UP、分区和标签的规范化文字做包含匹配（忽略大小写与空格）。它不是语义理解：比如「学习」不会自动找到「备考」。")
-                                .font(.system(size: 11))
-                                .foregroundStyle(RadarTheme.muted)
-                                .lineSpacing(2)
-                        }
-                        .radarCard(padding: 14, radius: 16, fill: RadarTheme.surface.opacity(0.62))
-
                         Button("恢复推荐领域词") {
                             withAnimation(.snappy) { terms = AppConfig.defaultDomainTerms }
                             apply()
@@ -340,7 +335,7 @@ struct DomainEditorView: View {
             .navigationTitle("我的领域")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(RadarTheme.backgroundDeep.opacity(0.96), for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

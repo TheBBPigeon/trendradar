@@ -11,7 +11,7 @@ struct RootView: View {
 
             if model.isLoading && model.analysis == nil {
                 RadarSplashView()
-            } else if let analysis = model.analysis {
+            } else if model.analysis != nil {
                 TabView(selection: $model.selectedTab) {
                     FeedView()
                         .tabItem {
@@ -35,16 +35,6 @@ struct RootView: View {
                 .toolbarBackground(RadarTheme.backgroundDeep.opacity(0.96), for: .tabBar)
                 .toolbarBackground(.visible, for: .tabBar)
                 .toolbarColorScheme(.dark, for: .tabBar)
-                .overlay(alignment: .top) {
-                    if let warning = model.dataWarning {
-                        WarningBanner(message: warning)
-                            .padding(.horizontal, 16)
-                            .padding(.top, 6)
-                            .transition(.move(edge: .top).combined(with: .opacity))
-                            .onTapGesture { model.dismissWarning() }
-                    }
-                }
-                .animation(.snappy, value: model.dataWarning)
                 .overlay(alignment: .top) {
                     if model.isRefreshing {
                         HStack(spacing: 7) {
@@ -94,11 +84,6 @@ struct RadarSplashView: View {
                 .tint(RadarTheme.accent)
                 .padding(.top, 6)
             Spacer()
-            Text("本地数据 · 离线可用")
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
-                .tracking(1)
-                .foregroundStyle(RadarTheme.muted)
-                .padding(.bottom, 18)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, 24)
@@ -126,31 +111,5 @@ struct LoadFailureView: View {
                 .padding(.top, 6)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-struct WarningBanner: View {
-    let message: String
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 11))
-                .foregroundStyle(RadarTheme.orange)
-            Text(message)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(RadarTheme.text)
-                .lineLimit(3)
-                .multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(RadarTheme.surfaceHigh.opacity(0.98))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(RadarTheme.orange.opacity(0.35), lineWidth: 1))
-        )
-        .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
     }
 }

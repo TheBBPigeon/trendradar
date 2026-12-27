@@ -20,9 +20,6 @@ struct ShareCardSheet: View {
                             Text("草稿体检卡")
                                 .font(.system(size: 28, weight: .heavy, design: .rounded))
                                 .foregroundStyle(RadarTheme.text)
-                            Text("用 Core Graphics 渲染成 PNG · 1080 × 1440")
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(RadarTheme.secondary)
                         }
                         Spacer()
                         Button("关闭") { dismiss() }
@@ -66,11 +63,6 @@ struct ShareCardSheet: View {
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(RadarPrimaryButtonStyle())
-
-                        Text("图片来源：本机 ImageRenderer 生成的 PNG；榜单数据来自 B 站公开热门快照。")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(RadarTheme.muted)
-                            .lineSpacing(2)
                     }
                 }
                 .padding(.horizontal, 18)
@@ -216,16 +208,11 @@ struct ShareCardView: View {
                     .padding(.bottom, 9)
 
                 HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("B站热门 · \(record.snapshotAt.radarDateText) 快照")
-                            .font(.system(size: 9.5, design: .monospaced))
-                            .foregroundStyle(RadarTheme.secondary)
-                        Text("系统自检 · 不是爆款预测 · 不代表流量承诺")
-                            .font(.system(size: 9, weight: .medium))
-                            .foregroundStyle(RadarTheme.muted)
-                    }
+                    Text("B站热门 · \(record.snapshotAt.radarDateText) 快照")
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(RadarTheme.secondary)
                     Spacer()
-                    Text("8 份样本\n\(record.rulesVersion)")
+                    Text(record.rulesVersion)
                         .font(.system(size: 8.5, design: .monospaced))
                         .foregroundStyle(RadarTheme.muted)
                         .multilineTextAlignment(.trailing)
