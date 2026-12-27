@@ -7,6 +7,8 @@ enum AppTab: Hashable {
     case drafts
 }
 
+typealias DatasetLoader = (AppRoute) async throws -> LoadedDataset
+
 @MainActor
 @Observable
 final class AppModel {
@@ -27,8 +29,10 @@ final class AppModel {
 
     @ObservationIgnored private var didBoot = false
     private let domainTermsKey = "topicradar.domainTerms.v1"
+    @ObservationIgnored private let loadDataset: DatasetLoader
 
-    init() {
+    init(loadDataset: @escaping DatasetLoader = { try await DataService.load(route: $0) }) {
+        self.loadDataset = loadDataset
         if ProcessInfo.processInfo.arguments.contains("-uiTestingReset") {
             DraftStore.removeAllForDevelopment()
             UserDefaults.standard.removeObject(forKey: "topicradar.domainTerms.v1")
@@ -68,7 +72,7 @@ final class AppModel {
         }
 
         do {
-            let loaded = try await DataService.load(route: AppConfig.route)
+            let loaded = try await loadDataset(AppConfig.route)
             let newAnalysis = AnalysisData(bundle: loaded.bundle)
             analysis = newAnalysis
             sourceBundle = loaded.bundle

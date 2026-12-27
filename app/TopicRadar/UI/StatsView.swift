@@ -25,7 +25,6 @@ struct StatsView: View {
     @State private var onlyScored = false
     @State private var selectedTag: TagStat?
     @State private var showingInfo = false
-    @State private var refreshError: String?
 
     private var analysis: AnalysisData? { model.analysis }
 
@@ -35,6 +34,15 @@ struct StatsView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
                         header
+                        if let warning = model.dataWarning {
+                            DataSourceWarningBanner(
+                                title: model.isRemote ? "刷新失败" : "当前使用本地种子",
+                                message: warning,
+                                isRetrying: model.isRefreshing
+                            ) {
+                                Task { await model.refresh() }
+                            }
+                        }
                         RadarSearchField(placeholder: "搜标签，如 AI、学习、游戏", text: $searchText)
                         sortAndFilter
                         resultSummary
@@ -67,7 +75,6 @@ struct StatsView: View {
                 .scrollIndicators(.hidden)
                 .refreshable {
                     await model.refresh()
-                    refreshError = model.dataWarning
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -78,14 +85,6 @@ struct StatsView: View {
             }
             .sheet(isPresented: $showingInfo) {
                 DataInfoView()
-            }
-            .alert("刷新失败", isPresented: Binding(
-                get: { refreshError != nil },
-                set: { if !$0 { refreshError = nil } }
-            )) {
-                Button("好", role: .cancel) {}
-            } message: {
-                Text("请稍后再试。")
             }
         }
     }

@@ -185,7 +185,7 @@ final class BoundedHTTPClient: NSObject, URLSessionDataDelegate, @unchecked Send
             return
         }
         guard (200..<300).contains(http.statusCode) else {
-            failure = TopicRadarDataError.badResponse("\(label) HTTP \(http.statusCode)")
+            failure = TopicRadarDataError.httpStatus(label, http.statusCode)
             lock.unlock()
             completionHandler(.cancel)
             return

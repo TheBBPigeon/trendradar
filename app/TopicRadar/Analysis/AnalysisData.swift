@@ -21,6 +21,20 @@ struct VideoInsight: Identifiable, Hashable {
     var isFalling: Bool { (rankDelta ?? 0) < 0 }
 }
 
+/// One selectable day of the hot list. Trend fields are relative to the
+/// immediately preceding snapshot, while `history` always covers every
+/// loaded snapshot.
+struct SnapshotBoard: Identifiable {
+    let snapshot: Snapshot
+    let previous: Snapshot?
+    let trendComparable: Bool
+    let videos: [VideoInsight]
+
+    var id: String { snapshot.snapshotID }
+    var newCount: Int { videos.filter(\.isNew).count }
+    var risingCount: Int { videos.filter(\.isRising).count }
+}
+
 struct TagStat: Identifiable, Hashable {
     let key: String
     let displayName: String
@@ -43,10 +57,16 @@ struct TagStat: Identifiable, Hashable {
 struct AnalysisData {
     let bundle: SeedBundle
     let snapshots: [Snapshot]
+    let boards: [SnapshotBoard]
+    let latestBoard: SnapshotBoard
     let latest: Snapshot
     let previous: Snapshot?
     let videos: [VideoInsight]
+    /// Latest-snapshot lookup used by current-sample statistics.
     let videoByID: [String: VideoInsight]
+    /// Every video ever recorded, keyed by bvid. Each value uses the video's
+    /// last observed snapshot for its item data and retains its full history.
+    let allVideoByID: [String: VideoInsight]
     let tagStats: [TagStat]
     let tagByKey: [String: TagStat]
     let trendComparable: Bool
@@ -60,28 +80,6 @@ struct AnalysisData {
         self.bundle = bundle
         let sortedSnapshots = bundle.snapshots.sorted { $0.capturedAt < $1.capturedAt }
         self.snapshots = sortedSnapshots
-        let current = sortedSnapshots.last ?? Snapshot(
-            snapshotID: "empty",
-            capturedAt: Date(timeIntervalSince1970: 0),
-            items: []
-        )
-        self.latest = current
-        let previous = sortedSnapshots.count > 1 ? sortedSnapshots[sortedSnapshots.count - 2] : nil
-        self.previous = previous
-
-        let comparable: Bool = {
-            guard let previous else { return false }
-            let gap = current.capturedAt.timeIntervalSince(previous.capturedAt)
-            let allowed = TimeInterval(Scoring.boundedInterval(bundle.intervalMinutes)) * 2 * 60
-            return gap > 0 && gap <= allowed + 60
-        }()
-        self.trendComparable = comparable
-
-        let scoreMap = Scoring.compute(
-            current: current,
-            previous: previous,
-            intervalMinutes: bundle.intervalMinutes
-        )
 
         let rankBySnapshot: [[String: Int]] = sortedSnapshots.map { snapshot in
             let count = max(snapshot.items.count, 1)
@@ -91,48 +89,127 @@ struct AnalysisData {
             )
         }
 
-        let previousRanks = sortedSnapshots.count > 1
-            ? rankBySnapshot[sortedSnapshots.count - 2]
-            : [:]
+        var builtBoards: [SnapshotBoard] = []
+        for (index, snapshot) in sortedSnapshots.enumerated() {
+            let previousSnapshot = index > 0 ? sortedSnapshots[index - 1] : nil
+            let comparable = AnalysisData.isTrendComparable(
+                current: snapshot,
+                previous: previousSnapshot,
+                intervalMinutes: bundle.intervalMinutes
+            )
+            let previousRanks = index > 0 ? rankBySnapshot[index - 1] : [:]
+            let scoreMap = Scoring.compute(
+                current: snapshot,
+                previous: previousSnapshot,
+                intervalMinutes: bundle.intervalMinutes
+            )
 
-        // Validation rejects duplicate bvids. Keep the analysis defensive too,
-        // so a caller that bypasses SeedLoader cannot trigger a dictionary trap.
-        let currentByID = Dictionary(
-            current.items.map { ($0.bvid, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        let sortedCurrentItems = currentByID.values.sorted {
-            $0.rank == $1.rank ? $0.bvid < $1.bvid : $0.rank < $1.rank
-        }
-        let builtInsights: [VideoInsight] = sortedCurrentItems.map { item in
-            let boundedRank = Scoring.boundedRank(item.rank, count: current.items.count)
-            let history = zip(sortedSnapshots, rankBySnapshot).map { snapshot, ranks in
-                RankPoint(id: snapshot.snapshotID, date: snapshot.capturedAt, rank: ranks[item.bvid])
+            // Validation rejects duplicate bvids. Keep the analysis defensive
+            // too, so a caller that bypasses SeedLoader cannot trap.
+            let itemsByID = Dictionary(
+                snapshot.items.map { ($0.bvid, $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            let sortedItems = itemsByID.values.sorted {
+                $0.rank == $1.rank ? $0.bvid < $1.bvid : $0.rank < $1.rank
             }
-            let previousRank = comparable ? previousRanks[item.bvid] : nil
-            let observedRanks = history.compactMap(\.rank)
-            return VideoInsight(
-                item: item,
-                history: history,
-                previousRank: previousRank,
-                rankDelta: previousRank.map { $0 - boundedRank },
-                isNew: comparable && previousRank == nil,
-                onListCount: observedRanks.count,
-                peakRank: observedRanks.min() ?? item.rank,
-                score: scoreMap[item.bvid] ?? VideoScoreBreakdown(
-                    rankPct: nil, viewPct: nil, likePct: nil, favoritePct: nil,
-                    coinPct: nil, trendPct: nil, coverage: 0, total: nil, currentState: nil
+            let insights: [VideoInsight] = sortedItems.map { item in
+                let boundedRank = Scoring.boundedRank(item.rank, count: snapshot.items.count)
+                let history = zip(sortedSnapshots, rankBySnapshot).map { historySnapshot, ranks in
+                    RankPoint(
+                        id: historySnapshot.snapshotID,
+                        date: historySnapshot.capturedAt,
+                        rank: ranks[item.bvid]
+                    )
+                }
+                let previousRank = comparable ? previousRanks[item.bvid] : nil
+                let observedRanks = history.compactMap(\.rank)
+                return VideoInsight(
+                    item: item,
+                    history: history,
+                    previousRank: previousRank,
+                    rankDelta: previousRank.map { $0 - boundedRank },
+                    isNew: comparable && previousRank == nil,
+                    onListCount: observedRanks.count,
+                    peakRank: observedRanks.min() ?? item.rank,
+                    score: scoreMap[item.bvid] ?? VideoScoreBreakdown(
+                        rankPct: nil, viewPct: nil, likePct: nil, favoritePct: nil,
+                        coinPct: nil, trendPct: nil, coverage: 0, total: nil, currentState: nil
+                    )
+                )
+            }
+            builtBoards.append(
+                SnapshotBoard(
+                    snapshot: snapshot,
+                    previous: previousSnapshot,
+                    trendComparable: comparable,
+                    videos: insights
                 )
             )
         }
 
-        self.videos = builtInsights
-        self.videoByID = Dictionary(builtInsights.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        self.tagStats = AnalysisData.buildTagStats(videos: builtInsights)
+        let fallbackSnapshot = sortedSnapshots.last ?? Snapshot(
+            snapshotID: "empty",
+            capturedAt: Date(timeIntervalSince1970: 0),
+            items: []
+        )
+        let latestBoard = builtBoards.last ?? SnapshotBoard(
+            snapshot: fallbackSnapshot,
+            previous: nil,
+            trendComparable: false,
+            videos: []
+        )
+        self.boards = builtBoards
+        self.latestBoard = latestBoard
+        self.latest = latestBoard.snapshot
+        self.previous = latestBoard.previous
+        self.trendComparable = latestBoard.trendComparable
+        self.videos = latestBoard.videos
+        self.videoByID = Dictionary(
+            latestBoard.videos.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+
+        // Later boards overwrite earlier ones, leaving each bvid with the item
+        // from its last appearance and the history from the first initialization.
+        var allVideos: [String: VideoInsight] = [:]
+        for board in builtBoards {
+            for video in board.videos {
+                allVideos[video.id] = video
+            }
+        }
+        self.allVideoByID = allVideos
+
+        self.tagStats = AnalysisData.buildTagStats(videos: latestBoard.videos)
         self.tagByKey = Dictionary(self.tagStats.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
+    private static func isTrendComparable(
+        current: Snapshot,
+        previous: Snapshot?,
+        intervalMinutes: Int
+    ) -> Bool {
+        guard let previous else { return false }
+        let gap = current.capturedAt.timeIntervalSince(previous.capturedAt)
+        let allowed = TimeInterval(Scoring.boundedInterval(intervalMinutes)) * 2 * 60
+        return gap > 0 && gap <= allowed + 60
+    }
+
     // MARK: - Lookup / filters
+
+    /// Returns the requested historical board, or the latest board when the
+    /// identifier is nil or no longer present after a refresh.
+    func board(for snapshotID: String?) -> SnapshotBoard {
+        guard let snapshotID,
+              let board = boards.first(where: { $0.id == snapshotID }) else {
+            return latestBoard
+        }
+        return board
+    }
+
+    func insight(for bvid: String) -> VideoInsight? {
+        allVideoByID[bvid]
+    }
 
     func isRelated(_ video: VideoInsight, to terms: [String]) -> Bool {
         let normalizedTerms = terms.map { TagNormalizer.canonicalKey($0) }.filter { !$0.isEmpty }

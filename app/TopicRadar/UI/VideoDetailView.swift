@@ -11,7 +11,7 @@ struct VideoDetailView: View {
     @State private var composerContext: DraftEditorContext?
     @State private var showingInfo = false
 
-    private var video: VideoInsight? { model.analysis?.videoByID[videoID] }
+    private var video: VideoInsight? { model.analysis?.allVideoByID[videoID] }
 
     var body: some View {
         ZStack {
@@ -35,7 +35,7 @@ struct VideoDetailView: View {
                 }
                 .scrollIndicators(.hidden)
             } else {
-                EmptyRadarView(title: "这条热点已经不在当前样本里", message: "回到榜单，看看现在正在发生什么。")
+                EmptyRadarView(title: "没有找到这条视频", message: "它不在已加载的任何快照记录里。")
                     .padding(.horizontal, 24)
             }
         }
@@ -62,7 +62,7 @@ struct VideoDetailView: View {
     }
 
     private func loadDerived() {
-        guard let video = model.analysis?.videoByID[videoID] else { return }
+        guard let video = model.analysis?.allVideoByID[videoID] else { return }
         if let result = TitleIntentClassifier.shared.predict(title: video.item.title) {
             intent = result
             intentFailure = nil
@@ -71,6 +71,14 @@ struct VideoDetailView: View {
             intentFailure = "模型不可用"
         }
         keywords = model.analysis?.topKeywords(for: video, limit: 6) ?? []
+    }
+
+    private func lastObservedDate(for video: VideoInsight) -> Date? {
+        video.history.last(where: { $0.rank != nil })?.date
+    }
+
+    private func isOnLatestSnapshot(_ video: VideoInsight) -> Bool {
+        video.history.last?.rank != nil
     }
 
     // MARK: - Hero
@@ -105,7 +113,7 @@ struct VideoDetailView: View {
                 )
 
                 HStack(spacing: 6) {
-                    Text("B站热门")
+                    Text(isOnLatestSnapshot(video) ? "B站热门" : "最后在榜")
                     Text("·")
                     Text("#\(video.item.rank)")
                 }
@@ -154,20 +162,27 @@ struct VideoDetailView: View {
                 DetailMetric(label: "投币", value: video.item.stats.coins.radarCompact, icon: "bitcoinsign.circle.fill")
             }
 
-            Text("快照 \(analysis.latest.capturedAt.radarDateText)")
-                .font(.system(size: 10.5, design: .monospaced))
-                .foregroundStyle(RadarTheme.muted)
+            if let lastObserved = lastObservedDate(for: video) {
+                Text("最近在榜 \(lastObserved.radarDateText) · 共 \(analysis.snapshotCount) 份快照")
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(RadarTheme.muted)
+            }
         }
     }
 
     // MARK: - Standing
 
     private func currentStanding(video: VideoInsight, analysis: AnalysisData) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeading(title: "当前表现")
+        let isCurrent = isOnLatestSnapshot(video)
+        return VStack(alignment: .leading, spacing: 12) {
+            SectionHeading(title: isCurrent ? "当前表现" : "最后在榜表现")
 
             HStack(spacing: 0) {
-                RadarKeyValue(label: "当前名次", value: "#\(video.item.rank)", tint: RadarTheme.accent)
+                RadarKeyValue(
+                    label: isCurrent ? "当前名次" : "最后名次",
+                    value: "#\(video.item.rank)",
+                    tint: RadarTheme.accent
+                )
                 RadarKeyValue(label: "在榜", value: "\(video.onListCount)/\(analysis.snapshotCount) 份")
                 RadarKeyValue(label: "最高名次", value: "#\(video.peakRank)")
                 RadarKeyValue(label: "较上份", value: deltaText(video), tint: deltaColor(video))
@@ -196,17 +211,65 @@ struct VideoDetailView: View {
 
     private func timelineCard(video: VideoInsight, analysis: AnalysisData) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionHeading(title: "排名轨迹")
+            SectionHeading(
+                title: "排名轨迹",
+                subtitle: "完整展示全部 \(analysis.snapshotCount) 份快照；未上榜日期保留为空点。"
+            )
             RankTimelineChart(history: video.history)
                 .frame(height: 166)
                 .padding(.top, 4)
 
             HStack(spacing: 12) {
                 StatValue(icon: "calendar", text: "在榜 \(video.history.compactMap(\.rank).count)/\(video.history.count) 份")
-                if let previous = analysis.previous {
-                    StatValue(icon: "clock", text: previous.capturedAt.radarDateText)
+                if let lastObserved = lastObservedDate(for: video) {
+                    StatValue(
+                        icon: "clock",
+                        text: isOnLatestSnapshot(video)
+                            ? "截至 \(analysis.latest.capturedAt.radarDateText)"
+                            : "最近在榜 \(lastObserved.radarDateText)"
+                    )
                 }
                 Spacer(minLength: 0)
+            }
+
+            RadarDivider()
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("全部 \(video.history.count) 期记录")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(RadarTheme.secondary)
+                    Spacer()
+                    Text("按快照时间排序")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(RadarTheme.muted)
+                }
+
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 2),
+                    spacing: 7
+                ) {
+                    ForEach(video.history) { point in
+                        HStack(spacing: 4) {
+                            Text(point.date.radarShortDate)
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                .foregroundStyle(RadarTheme.muted)
+                                .accessibilityIdentifier("historyDate-\(point.id)")
+                            Spacer(minLength: 0)
+                            Text(point.rank.map { "#\($0)" } ?? "未上榜")
+                                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(point.rank == nil ? RadarTheme.muted.opacity(0.7) : RadarTheme.teal)
+                                .lineLimit(1)
+                                .accessibilityIdentifier("historyRank-\(point.id)")
+                        }
+                        .padding(.horizontal, 8)
+                        .frame(height: 27)
+                        .background(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .fill(Color.white.opacity(point.rank == nil ? 0.025 : 0.045))
+                        )
+                    }
+                }
             }
         }
         .radarCard(padding: 16)

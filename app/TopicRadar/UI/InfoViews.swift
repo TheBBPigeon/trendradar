@@ -76,6 +76,10 @@ struct DataInfoView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(RadarTheme.orange)
                     .lineSpacing(2)
+                Text("可在榜单或统计页点击「重试远程数据」，下拉刷新也会重新发起请求。")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(RadarTheme.secondary)
+                    .lineSpacing(2)
             }
             RadarDivider()
             Text("最后成功载入：\(model.lastSuccessfulLoad?.radarDateText ?? "—")")
@@ -152,6 +156,8 @@ struct DataInfoView: View {
                     .font(.system(size: 10.5))
                     .foregroundStyle(RadarTheme.muted)
                     .lineSpacing(2)
+                RadarDivider()
+                infoLine("历史榜单", "榜单页可切换到任意已加载快照查看当日排名。视频详情始终展示该视频的全部快照记录，不按所选日期截断；退出榜单后的日期标记为「未上榜」。")
             }
         }
         .radarCard(padding: 15)

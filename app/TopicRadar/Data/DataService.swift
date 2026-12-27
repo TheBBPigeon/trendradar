@@ -4,6 +4,7 @@ enum TopicRadarDataError: LocalizedError {
     case missingSeed
     case unreadableSeed(String)
     case badResponse(String)
+    case httpStatus(String, Int)
     case invalidRemoteManifest
     case invalidSeed(String)
     case unsupportedSchema(Int)
@@ -20,6 +21,8 @@ enum TopicRadarDataError: LocalizedError {
             return "无法读取种子数据：\(message)"
         case .badResponse(let message):
             return "网络响应异常：\(message)"
+        case .httpStatus(let label, let status):
+            return "\(label) HTTP \(status)"
         case .invalidRemoteManifest:
             return "远程 manifest 格式不正确"
         case .invalidSeed(let message):
@@ -204,13 +207,23 @@ enum SeedLoader {
 actor RemoteDataLoader {
     static let maxManifestBytes = 256 * 1024
     static let maxBundleBytes = 16 * 1024 * 1024
+    static let defaultFetchAttempts = 3
 
     private let configuration: URLSessionConfiguration
     private let timeout: TimeInterval
+    private let maxFetchAttempts: Int
+    private let retryDelay: TimeInterval
 
-    init(configuration: URLSessionConfiguration = .ephemeral, timeout: TimeInterval = 20) {
+    init(
+        configuration: URLSessionConfiguration = .ephemeral,
+        timeout: TimeInterval = 20,
+        maxFetchAttempts: Int = RemoteDataLoader.defaultFetchAttempts,
+        retryDelay: TimeInterval = 0.35
+    ) {
         self.configuration = configuration
         self.timeout = timeout
+        self.maxFetchAttempts = max(1, maxFetchAttempts)
+        self.retryDelay = max(0, retryDelay)
     }
 
     func load(baseURL: URL) async throws -> SeedBundle {
@@ -289,16 +302,56 @@ actor RemoteDataLoader {
         label: String,
         limit: Int
     ) async throws -> Data {
-        let client = BoundedHTTPClient(
-            scope: scope,
-            limit: limit,
-            label: label,
-            configuration: configuration,
-            timeout: timeout
-        )
-        let (data, response) = try await client.fetch(url)
-        try Self.validateHTTP(response, label: label)
-        return data
+        var attempt = 0
+        while true {
+            attempt += 1
+            do {
+                let client = BoundedHTTPClient(
+                    scope: scope,
+                    limit: limit,
+                    label: label,
+                    configuration: configuration,
+                    timeout: timeout
+                )
+                let (data, response) = try await client.fetch(url)
+                try Self.validateHTTP(response, label: label)
+                return data
+            } catch {
+                guard attempt < maxFetchAttempts,
+                      !Task.isCancelled,
+                      Self.isTransient(error) else {
+                    throw error
+                }
+                let delay = retryDelay * Double(attempt)
+                if delay > 0 {
+                    try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                }
+            }
+        }
+    }
+
+    /// Retries only failures that can reasonably recover without changing the
+    /// request: fast connection/DNS errors and transient HTTP statuses. Schema,
+    /// integrity, size, redirect and timeout failures still go straight back
+    /// to the caller so a broken package or stalled host cannot extend the
+    /// fallback wait.
+    static func isTransient(_ error: Error) -> Bool {
+        if let urlError = error as? URLError {
+            switch urlError.code {
+            case .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost,
+                 .networkConnectionLost, .notConnectedToInternet,
+                 .resourceUnavailable, .secureConnectionFailed,
+                 .internationalRoamingOff, .callIsActive, .dataNotAllowed:
+                return true
+            default:
+                return false
+            }
+        }
+        if let dataError = error as? TopicRadarDataError,
+           case .httpStatus(_, let status) = dataError {
+            return status == 408 || status == 429 || (500..<600).contains(status)
+        }
+        return false
     }
 
     private static func validateHTTP(_ response: URLResponse, label: String) throws {
@@ -306,7 +359,7 @@ actor RemoteDataLoader {
             throw TopicRadarDataError.badResponse("\(label) 不是 HTTP 响应")
         }
         guard (200..<300).contains(http.statusCode) else {
-            throw TopicRadarDataError.badResponse("\(label) HTTP \(http.statusCode)")
+            throw TopicRadarDataError.httpStatus(label, http.statusCode)
         }
     }
 }

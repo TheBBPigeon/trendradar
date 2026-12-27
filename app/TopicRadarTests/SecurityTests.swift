@@ -157,6 +157,70 @@ final class SecurityTests: XCTestCase {
         XCTAssertEqual(loaded.snapshots.count, 9)
     }
 
+    func testRemoteLoaderRetriesTransientServerFailuresThenSucceeds() async throws {
+        let config = try makeStubConfiguration()
+        let seed = try SeedLoader.loadBundled()
+        let bundleData = try Data(contentsOf: try XCTUnwrap(Bundle.main.url(forResource: "seed_bundle", withExtension: "json")))
+        let hash = RemoteIntegrity.sha256Hex(bundleData)
+        let manifest = try makeManifest(bundleData: bundleData, seed: seed, hash: hash)
+        let bundlePath = "/v/\(hash)/seed_bundle.json"
+        var manifestAttempts = 0
+
+        StubURLProtocol.handler = { request, stub in
+            switch request.url?.path {
+            case "/manifest.json":
+                manifestAttempts += 1
+                if manifestAttempts < 3 {
+                    stub.reply(status: 503, body: Data())
+                } else {
+                    stub.reply(status: 200, body: manifest)
+                }
+            case bundlePath:
+                stub.reply(status: 200, body: bundleData)
+            default:
+                stub.reply(status: 404, body: Data())
+            }
+        }
+
+        let loader = RemoteDataLoader(
+            configuration: config,
+            timeout: 3,
+            maxFetchAttempts: 3,
+            retryDelay: 0.001
+        )
+        let loaded = try await loader.load(baseURL: try XCTUnwrap(URL(string: "https://fixture.example")))
+        XCTAssertEqual(manifestAttempts, 3)
+        XCTAssertEqual(loaded.snapshots.count, 9)
+    }
+
+    func testRemoteLoaderStopsAfterBoundedTransientRetries() async throws {
+        let config = try makeStubConfiguration()
+        let base = try XCTUnwrap(URL(string: "https://fixture.example"))
+        var manifestAttempts = 0
+        StubURLProtocol.handler = { _, stub in
+            manifestAttempts += 1
+            stub.reply(status: 503, body: Data())
+        }
+
+        let loader = RemoteDataLoader(
+            configuration: config,
+            timeout: 3,
+            maxFetchAttempts: 3,
+            retryDelay: 0.001
+        )
+        do {
+            _ = try await loader.load(baseURL: base)
+            XCTFail("Expected the transient failure to surface")
+        } catch {
+            XCTAssertEqual(manifestAttempts, 3)
+            guard let dataError = error as? TopicRadarDataError,
+                  case .httpStatus("manifest.json", 503) = dataError else {
+                XCTFail("Unexpected error: \(error)")
+                return
+            }
+        }
+    }
+
     func testRemoteLoaderRejectsChecksumAndSizeMismatch() async throws {
         let config = try makeStubConfiguration()
         let seed = try SeedLoader.loadBundled()

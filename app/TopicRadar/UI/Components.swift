@@ -125,6 +125,61 @@ struct RadarInfoButton: View {
     }
 }
 
+struct DataSourceWarningBanner: View {
+    let title: String
+    let message: String
+    let isRetrying: Bool
+    let onRetry: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 9) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(RadarTheme.orange)
+                    .padding(.top, 1)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(RadarTheme.text)
+                        .accessibilityIdentifier("dataSourceWarningTitle")
+                    Text(message)
+                        .font(.system(size: 11))
+                        .foregroundStyle(RadarTheme.secondary)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Button(action: onRetry) {
+                HStack(spacing: 6) {
+                    if isRetrying {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .tint(RadarTheme.accent)
+                        Text("正在重试远程数据…")
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 11, weight: .bold))
+                        Text("重试远程数据")
+                    }
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(RadarTheme.accent)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 7)
+                .background(Capsule().fill(RadarTheme.accent.opacity(0.10)))
+                .overlay(Capsule().stroke(RadarTheme.accent.opacity(0.24), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .disabled(isRetrying)
+            .accessibilityIdentifier("remoteRetryButton")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .radarCard(padding: 13, radius: 18, fill: RadarTheme.orange.opacity(0.07))
+    }
+}
+
 struct SectionHeading: View {
     let title: String
     var subtitle: String? = nil

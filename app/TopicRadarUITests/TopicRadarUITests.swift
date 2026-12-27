@@ -193,6 +193,34 @@ final class TopicRadarUITests: XCTestCase {
         shot("16-remote-route")
     }
 
+    func testRemoteFallbackShowsRetryBannerAndAllowsAnotherAttempt() throws {
+        let fixtureBase = ProcessInfo.processInfo.environment["TOPICRADAR_REMOTE_TEST_URL"] ?? "http://127.0.0.1:8765"
+        guard (try? Data(contentsOf: URL(string: "\(fixtureBase)/manifest.json")!)) != nil else {
+            throw XCTSkip("Start the fixture server first: python3 scripts/export_dev_remote.py && python3 -m http.server 8765 --bind 127.0.0.1 --directory dist")
+        }
+
+        let app = XCUIApplication()
+        app.launchArguments += ["-uiTestingReset"]
+        app.launchEnvironment["TOPICRADAR_REMOTE_BASE_URL"] = "\(fixtureBase)/unavailable"
+        app.launch()
+
+        XCTAssertTrue(app.staticTexts["今天，拍什么？"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["当前使用本地种子"].waitForExistence(timeout: 10), "Fallback banner missing")
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "HTTP 404")).firstMatch.exists,
+            "Fallback banner should show the concrete failure"
+        )
+
+        let retry = app.buttons["remoteRetryButton"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 5), "Remote retry button missing")
+        retry.tap()
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "HTTP 404")).firstMatch.waitForExistence(timeout: 10),
+            "Second remote attempt should run and report its own result"
+        )
+        shot("22-remote-fallback")
+    }
+
 
 
     func testSearchAndTimelineForPersistentVideo() throws {
@@ -215,6 +243,55 @@ final class TopicRadarUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["排名轨迹"].waitForExistence(timeout: 5))
         shot("17-persistent-video-timeline")
         XCTAssertTrue(app.staticTexts["在榜 7/9 份"].waitForExistence(timeout: 5), "Timeline should show 7 observed points out of 9")
+    }
+
+    func testHistoricalBoardKeepsFullVideoDetailHistory() throws {
+        let app = localApp()
+        app.launchArguments += ["-uiTestingReset"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["今天，拍什么？"].waitForExistence(timeout: 30))
+
+        let picker = app.buttons["historyPicker"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), "History board picker missing")
+        picker.tap()
+        XCTAssertTrue(app.navigationBars["历史榜单"].waitForExistence(timeout: 10), "History sheet did not open")
+
+        let historicalBoard = app.buttons["historyBoard-2026-12-21T19-38-37+0800"]
+        XCTAssertTrue(historicalBoard.waitForExistence(timeout: 10), "Historical date missing")
+        historicalBoard.tap()
+
+        XCTAssertTrue(app.staticTexts["那天，拍什么？"].waitForExistence(timeout: 10), "Feed did not switch to history")
+        shot("20-history-board")
+
+        let search = app.textFields["搜标题、UP 或标签"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "Search field missing in history board")
+        search.tap()
+        search.typeText("最猎奇")
+
+        // This video is on the 12/21 board, remains listed through 12/24, and
+        // is absent from the latest board.
+        let card = app.buttons["feedCard-BV1uZUhzyEJM"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "Historical-only video missing from 12/21 board")
+        card.tap()
+        XCTAssertTrue(app.navigationBars["热点拆解"].waitForExistence(timeout: 15), "Historical detail did not open")
+        XCTAssertTrue(app.staticTexts["最后在榜表现"].waitForExistence(timeout: 5), "Detail should use last observed snapshot")
+        XCTAssertTrue(app.staticTexts["在榜 6/9 份"].waitForExistence(timeout: 5), "Detail should keep all nine snapshot records")
+
+        app.swipeUp()
+        shot("21-history-detail")
+        app.swipeUp()
+
+        let firstLaterRank = app.staticTexts["historyRank-2026-12-22T19-11-22+0800"]
+        XCTAssertTrue(firstLaterRank.waitForExistence(timeout: 5), "Rank after selected date missing")
+        XCTAssertEqual(firstLaterRank.label, "#395")
+
+        let lastObservedRank = app.staticTexts["historyRank-2026-12-24T19-16-08+0800"]
+        XCTAssertTrue(lastObservedRank.waitForExistence(timeout: 5), "Last observed rank missing")
+        XCTAssertEqual(lastObservedRank.label, "#441")
+
+        let latestRank = app.staticTexts["historyRank-2026-12-27T19-00-56+0800"]
+        XCTAssertTrue(latestRank.waitForExistence(timeout: 5), "Latest snapshot record missing")
+        XCTAssertEqual(latestRank.label, "未上榜")
     }
 
     func testInfoPageHoldsMethodAndBoundaryCopy() throws {

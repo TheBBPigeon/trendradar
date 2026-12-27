@@ -15,9 +15,18 @@ struct FeedView: View {
     @State private var filter: FeedFilter = .all
     @State private var showingInfo = false
     @State private var showingDomainEditor = false
-    @State private var refreshError: String?
+    @State private var showingHistory = false
+    @State private var selectedSnapshotID: String?
 
     private var analysis: AnalysisData? { model.analysis }
+    private var selectedBoard: SnapshotBoard? {
+        guard let analysis else { return nil }
+        return analysis.board(for: selectedSnapshotID)
+    }
+    private var isViewingLatest: Bool {
+        guard let analysis, let selectedBoard else { return true }
+        return selectedBoard.id == analysis.latestBoard.id
+    }
 
     var body: some View {
         NavigationStack {
@@ -27,9 +36,19 @@ struct FeedView: View {
                         heroHeader
 
                         if let analysis {
+                            if let warning = model.dataWarning {
+                                DataSourceWarningBanner(
+                                    title: model.isRemote ? "刷新失败" : "当前使用本地种子",
+                                    message: warning,
+                                    isRetrying: model.isRefreshing
+                                ) {
+                                    Task { await model.refresh() }
+                                }
+                            }
+                            historyPicker(analysis: analysis, board: selectedBoard ?? analysis.latestBoard)
                             domainSummary
                             RadarSearchField(placeholder: "搜标题、UP 或标签", text: $searchText)
-                            filterStrip(analysis: analysis)
+                            filterStrip(board: selectedBoard ?? analysis.latestBoard)
 
                             if filteredVideos.isEmpty {
                                 EmptyRadarView(
@@ -56,26 +75,30 @@ struct FeedView: View {
                 .scrollIndicators(.hidden)
                 .refreshable {
                     await model.refresh()
-                    refreshError = model.dataWarning
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { bvid in
                 VideoDetailView(videoID: bvid)
             }
+            .sheet(isPresented: $showingHistory) {
+                if let analysis {
+                    HistoryBoardSheet(
+                        boards: analysis.boards,
+                        latestID: analysis.latestBoard.id,
+                        selectedID: selectedBoard?.id ?? analysis.latestBoard.id
+                    ) { snapshotID in
+                        withAnimation(.snappy(duration: 0.2)) {
+                            selectedSnapshotID = snapshotID == analysis.latestBoard.id ? nil : snapshotID
+                        }
+                    }
+                }
+            }
             .sheet(isPresented: $showingInfo) {
                 DataInfoView()
             }
             .sheet(isPresented: $showingDomainEditor) {
                 DomainEditorView()
-            }
-            .alert("刷新失败", isPresented: Binding(
-                get: { refreshError != nil },
-                set: { if !$0 { refreshError = nil } }
-            )) {
-                Button("好", role: .cancel) {}
-            } message: {
-                Text("请稍后再试。")
             }
         }
     }
@@ -92,16 +115,69 @@ struct FeedView: View {
                 Spacer()
                 RadarInfoButton { showingInfo = true }
             }
-            Text("今天，拍什么？")
+            Text(isViewingLatest ? "今天，拍什么？" : "那天，拍什么？")
                 .font(.system(size: 33, weight: .heavy, design: .rounded))
                 .foregroundStyle(RadarTheme.text)
                 .tracking(-0.6)
-            if let latest = analysis?.latest {
-                Text("B站热门 · \(latest.capturedAt.radarDateText) · \(latest.items.count) 条")
+            if let board = selectedBoard {
+                Text("B站热门 · \(board.snapshot.capturedAt.radarDateText) · \(board.videos.count) 条")
                     .font(.system(size: 11.5, design: .monospaced))
                     .foregroundStyle(RadarTheme.secondary)
             }
         }
+    }
+
+    private func historyPicker(analysis: AnalysisData, board: SnapshotBoard) -> some View {
+        let isLatest = board.id == analysis.latestBoard.id
+        return Button {
+            showingHistory = true
+        } label: {
+            HStack(spacing: 11) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(RadarTheme.accent)
+                    .frame(width: 35, height: 35)
+                    .background(
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .fill(RadarTheme.accent.opacity(0.11))
+                    )
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text("历史榜单")
+                            .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                            .foregroundStyle(RadarTheme.text)
+                        if isLatest {
+                            Text("最新")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(RadarTheme.accentInk)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                                .background(Capsule().fill(RadarTheme.accent))
+                        }
+                    }
+                    Text("\(board.snapshot.capturedAt.radarDateText) · \(board.videos.count) 条")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(RadarTheme.secondary)
+                }
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 5) {
+                    Text("共 \(analysis.boards.count) 期")
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9, weight: .bold))
+                }
+                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                .foregroundStyle(RadarTheme.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .radarCard(padding: 12, radius: 18, fill: RadarTheme.surface.opacity(0.72))
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("historyPicker")
+        .accessibilityLabel("历史榜单，当前 \(board.snapshot.capturedAt.radarDateText)，共 \(analysis.boards.count) 期")
     }
 
     private var domainSummary: some View {
@@ -143,7 +219,7 @@ struct FeedView: View {
         }
     }
 
-    private func filterStrip(analysis: AnalysisData) -> some View {
+    private func filterStrip(board: SnapshotBoard) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 7) {
                 ForEach(FeedFilter.allCases) { item in
@@ -152,7 +228,7 @@ struct FeedView: View {
                     } label: {
                         HStack(spacing: 5) {
                             Text(item.rawValue)
-                            Text("\(count(for: item, analysis: analysis))")
+                            Text("\(count(for: item, board: board))")
                                 .font(.system(size: 10, weight: .medium, design: .monospaced))
                                 .opacity(0.7)
                         }
@@ -176,8 +252,8 @@ struct FeedView: View {
     // MARK: - Data
 
     private var filteredVideos: [VideoInsight] {
-        guard let analysis else { return [] }
-        var items = analysis.videos
+        guard let board = selectedBoard else { return [] }
+        var items = board.videos
         switch filter {
         case .all:
             break
@@ -204,17 +280,123 @@ struct FeedView: View {
         return items
     }
 
-    private func count(for filter: FeedFilter, analysis: AnalysisData) -> Int {
+    private func count(for filter: FeedFilter, board: SnapshotBoard) -> Int {
         switch filter {
         case .all:
-            return analysis.videos.count
+            return board.videos.count
         case .new:
-            return analysis.newCount
+            return board.newCount
         case .rising:
-            return analysis.risingCount
+            return board.risingCount
         case .related:
-            return analysis.videos.filter { model.isRelated($0) }.count
+            return board.videos.filter { model.isRelated($0) }.count
         }
+    }
+}
+
+struct HistoryBoardSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let boards: [SnapshotBoard]
+    let latestID: String
+    let selectedID: String
+    let onSelect: (String) -> Void
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                AppBackground()
+
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 11) {
+                        Text("选择一期快照查看当日榜单。视频详情页始终展示该视频的全部榜单记录，不受这里所选日期影响。")
+                            .font(.system(size: 12))
+                            .foregroundStyle(RadarTheme.secondary)
+                            .lineSpacing(3)
+                            .padding(.bottom, 3)
+
+                        ForEach(Array(boards.reversed())) { board in
+                            Button {
+                                onSelect(board.id)
+                                dismiss()
+                            } label: {
+                                boardRow(board)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("historyBoard-\(board.id)")
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 8)
+                    .padding(.bottom, 28)
+                }
+                .scrollIndicators(.hidden)
+            }
+            .navigationTitle("历史榜单")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(RadarTheme.backgroundDeep.opacity(0.96), for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("关闭") { dismiss() }
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(RadarTheme.secondary)
+                }
+            }
+        }
+        .presentationDragIndicator(.visible)
+    }
+
+    private func boardRow(_ board: SnapshotBoard) -> some View {
+        let isLatest = board.id == latestID
+        let isSelected = board.id == selectedID
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text(board.snapshot.capturedAt.radarDateText)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundStyle(RadarTheme.text)
+                    if isLatest {
+                        Text("最新")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(RadarTheme.accentInk)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(RadarTheme.accent))
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    Text("\(board.videos.count) 条")
+                    if board.trendComparable {
+                        Text("新上榜 \(board.newCount)")
+                        Text("上升 \(board.risingCount)")
+                    } else {
+                        Text(board.previous == nil ? "首份快照" : "间隔过久，不比较趋势")
+                    }
+                }
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundStyle(RadarTheme.muted)
+            }
+
+            Spacer(minLength: 8)
+
+            Image(systemName: isSelected ? "checkmark.circle.fill" : "chevron.right")
+                .font(.system(size: isSelected ? 18 : 12, weight: .semibold))
+                .foregroundStyle(isSelected ? RadarTheme.accent : RadarTheme.muted)
+        }
+        .padding(13)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(isSelected ? RadarTheme.accent.opacity(0.10) : RadarTheme.surface.opacity(0.9))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(isSelected ? RadarTheme.accent.opacity(0.42) : RadarTheme.line, lineWidth: 1)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
 
