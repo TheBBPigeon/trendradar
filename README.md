@@ -126,6 +126,7 @@ scripts/   数据下载、清洗、发布与模型训练脚本
 - [技术说明](docs/技术说明.md)：架构、数据契约、安全校验、评分规则、存储与发布。
 - [数据说明](data/README.md)：快照清单、校验值和标题意图训练集。
 - [界面截图](docs/screenshots/)：榜单、历史榜单与完整详情、统计、草稿、分享卡与说明页。
+- [答辩 PPT](docs/defense/TopicRadar_5分钟答辩.pptx) · [PDF 预览](docs/defense/TopicRadar_5分钟答辩_预览.pdf)：5 分钟项目答辩材料。
 
 ## 已知限制
 
