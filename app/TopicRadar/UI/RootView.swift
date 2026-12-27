@@ -61,6 +61,14 @@ struct RootView: View {
             }
         }
         .task { await model.bootstrap() }
+        .alert("草稿存储异常", isPresented: Binding(
+            get: { model.draftStorageError != nil },
+            set: { if !$0 { model.draftStorageError = nil } }
+        )) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(model.draftStorageError ?? "")
+        }
     }
 }
 

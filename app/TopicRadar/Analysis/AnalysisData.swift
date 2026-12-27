@@ -60,7 +60,11 @@ struct AnalysisData {
         self.bundle = bundle
         let sortedSnapshots = bundle.snapshots.sorted { $0.capturedAt < $1.capturedAt }
         self.snapshots = sortedSnapshots
-        let current = sortedSnapshots.last!
+        let current = sortedSnapshots.last ?? Snapshot(
+            snapshotID: "empty",
+            capturedAt: Date(timeIntervalSince1970: 0),
+            items: []
+        )
         self.latest = current
         let previous = sortedSnapshots.count > 1 ? sortedSnapshots[sortedSnapshots.count - 2] : nil
         self.previous = previous
@@ -68,7 +72,7 @@ struct AnalysisData {
         let comparable: Bool = {
             guard let previous else { return false }
             let gap = current.capturedAt.timeIntervalSince(previous.capturedAt)
-            let allowed = TimeInterval(max(bundle.intervalMinutes, 1) * 2 * 60)
+            let allowed = TimeInterval(Scoring.boundedInterval(bundle.intervalMinutes)) * 2 * 60
             return gap > 0 && gap <= allowed + 60
         }()
         self.trendComparable = comparable
@@ -80,15 +84,28 @@ struct AnalysisData {
         )
 
         let rankBySnapshot: [[String: Int]] = sortedSnapshots.map { snapshot in
-            Dictionary(uniqueKeysWithValues: snapshot.items.map { ($0.bvid, $0.rank) })
+            let count = max(snapshot.items.count, 1)
+            return Dictionary(
+                snapshot.items.map { ($0.bvid, Scoring.boundedRank($0.rank, count: count)) },
+                uniquingKeysWith: { first, _ in first }
+            )
         }
 
-        let previousRanks = previous.map { snapshot in
-            Dictionary(uniqueKeysWithValues: snapshot.items.map { ($0.bvid, $0.rank) })
-        } ?? [:]
+        let previousRanks = sortedSnapshots.count > 1
+            ? rankBySnapshot[sortedSnapshots.count - 2]
+            : [:]
 
-        let sortedCurrentItems = current.items.sorted { $0.rank < $1.rank }
+        // Validation rejects duplicate bvids. Keep the analysis defensive too,
+        // so a caller that bypasses SeedLoader cannot trigger a dictionary trap.
+        let currentByID = Dictionary(
+            current.items.map { ($0.bvid, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let sortedCurrentItems = currentByID.values.sorted {
+            $0.rank == $1.rank ? $0.bvid < $1.bvid : $0.rank < $1.rank
+        }
         let builtInsights: [VideoInsight] = sortedCurrentItems.map { item in
+            let boundedRank = Scoring.boundedRank(item.rank, count: current.items.count)
             let history = zip(sortedSnapshots, rankBySnapshot).map { snapshot, ranks in
                 RankPoint(id: snapshot.snapshotID, date: snapshot.capturedAt, rank: ranks[item.bvid])
             }
@@ -98,7 +115,7 @@ struct AnalysisData {
                 item: item,
                 history: history,
                 previousRank: previousRank,
-                rankDelta: previousRank.map { $0 - item.rank },
+                rankDelta: previousRank.map { $0 - boundedRank },
                 isNew: comparable && previousRank == nil,
                 onListCount: observedRanks.count,
                 peakRank: observedRanks.min() ?? item.rank,
@@ -110,9 +127,9 @@ struct AnalysisData {
         }
 
         self.videos = builtInsights
-        self.videoByID = Dictionary(uniqueKeysWithValues: builtInsights.map { ($0.id, $0) })
+        self.videoByID = Dictionary(builtInsights.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         self.tagStats = AnalysisData.buildTagStats(videos: builtInsights)
-        self.tagByKey = Dictionary(uniqueKeysWithValues: self.tagStats.map { ($0.key, $0) })
+        self.tagByKey = Dictionary(self.tagStats.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     // MARK: - Lookup / filters

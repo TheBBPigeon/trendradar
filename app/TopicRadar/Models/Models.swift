@@ -112,6 +112,8 @@ struct RemoteManifest: Decodable {
     let generatedAt: Date
     let dataAt: Date
     let bundle: String
+    let bundleSHA256: String
+    let bundleBytes: Int
 }
 
 // MARK: - Decoding

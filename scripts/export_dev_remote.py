@@ -22,6 +22,7 @@ Usage:
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import shutil
 from datetime import datetime, timedelta, timezone
@@ -43,6 +44,11 @@ HEADERS = """\
 
 /*
   X-Robots-Tag: noindex
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Strict-Transport-Security: max-age=31536000
+  Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 """
 
 INDEX_TEMPLATE = """<!doctype html>
@@ -85,14 +91,17 @@ INDEX_TEMPLATE = """<!doctype html>
 
 README_TEMPLATE = """# TopicRadar · data branch
 
-This orphan branch contains **prebuilt static data only**, used as the
-Cloudflare Pages origin for the TopicRadar iOS App. It has no application code
-and no credentials.
+This orphan branch contains **prebuilt static data only**, used as the static
+data origin for the TopicRadar iOS App. It has no application code and no
+credentials.
 
 - Data source: BiliBili-Analyzer `result` branch / Bilibili public popular API
   (8 daily snapshots, 2026-12-19 to 2026-12-26).
 - Latest snapshot: `__DATA_AT__`
 - Version: `__VERSION__`
+- Manifest schema: 2
+- Bundle bytes: `__BUNDLE_BYTES__`
+- Bundle SHA-256: `__BUNDLE_SHA256__`
 - Entry point: [`manifest.json`](manifest.json)
 - Bundle: [`__BUNDLE__`](__BUNDLE__)
 
@@ -108,7 +117,11 @@ The App's remote base URL is the Pages origin, e.g.
 versioned bundle path from that manifest.
 
 `_headers` sets `manifest.json` to no-cache and versioned files to immutable
-cache. When updating, run `python3 scripts/export_dev_remote.py` on `main`,
+cache. It also sets no-sniff, frame and CSP baseline headers. The version is
+the SHA-256 of the bundle, so changed content always gets a new immutable URL.
+The App requires manifest schema 2 and verifies the SHA-256 and byte count
+before accepting a bundle.
+When updating, run `python3 scripts/export_dev_remote.py` on `main`,
 then replace this branch's root with the generated `dist/` files.
 
 Generated at `__GENERATED_AT__`. Do not put the app source, tokens or original
@@ -120,8 +133,8 @@ def main() -> None:
     seed_bytes = SEED.read_bytes()
     seed = json.loads(seed_bytes.decode("utf-8"))
     latest = max(seed["snapshots"], key=lambda item: item["capturedAt"])
-    captured = datetime.fromisoformat(latest["capturedAt"])
-    version = captured.strftime("%Y%m%dT%H%M%S")
+    checksum = hashlib.sha256(seed_bytes).hexdigest()
+    version = checksum
     bundle_relative = f"v/{version}/seed_bundle.json"
     generated_at = datetime.now(tz=CN).isoformat(timespec="seconds")
 
@@ -132,11 +145,13 @@ def main() -> None:
     shutil.copyfile(SEED, DIST / bundle_relative)
 
     manifest = {
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "version": version,
         "generatedAt": generated_at,
         "dataAt": latest["capturedAt"],
         "bundle": bundle_relative,
+        "bundleSHA256": checksum,
+        "bundleBytes": len(seed_bytes),
     }
     (DIST / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -144,9 +159,9 @@ def main() -> None:
     (DIST / "_headers").write_text(HEADERS, encoding="utf-8")
 
     index = (
-        INDEX_TEMPLATE.replace("__DATA_AT__", latest["capturedAt"])
-        .replace("__VERSION__", version)
-        .replace("__BUNDLE__", bundle_relative)
+        INDEX_TEMPLATE.replace("__DATA_AT__", html.escape(str(latest["capturedAt"])))
+        .replace("__VERSION__", html.escape(version))
+        .replace("__BUNDLE__", html.escape(bundle_relative))
     )
     (DIST / "index.html").write_text(index, encoding="utf-8")
 
@@ -155,10 +170,11 @@ def main() -> None:
         .replace("__VERSION__", version)
         .replace("__BUNDLE__", bundle_relative)
         .replace("__GENERATED_AT__", generated_at)
+        .replace("__BUNDLE_BYTES__", str(len(seed_bytes)))
+        .replace("__BUNDLE_SHA256__", checksum)
     )
     (DIST / "README.md").write_text(readme, encoding="utf-8")
 
-    checksum = hashlib.sha256(seed_bytes).hexdigest()
     print(f"wrote {DIST / 'manifest.json'}")
     print(f"wrote {DIST / bundle_relative} ({len(seed_bytes)} bytes; sha256 {checksum})")
     print("wrote _headers, index.html, README.md")

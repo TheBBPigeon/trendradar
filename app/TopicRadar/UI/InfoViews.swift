@@ -99,7 +99,7 @@ struct DataInfoView: View {
                 Text(bundle.source.license)
                     .font(.system(size: 10.5))
                     .foregroundStyle(RadarTheme.muted)
-                if let url = URL(string: bundle.source.repository) {
+                if let url = RadarURLPolicy.repositoryURL(bundle.source.repository) {
                     Link(destination: url) {
                         Label("查看 BiliBili-Analyzer result 分支", systemImage: "arrow.up.right.square")
                             .font(.system(size: 12, weight: .medium))
@@ -122,7 +122,7 @@ struct DataInfoView: View {
             SectionHeading(title: "采样窗口")
             if let analysis = model.analysis {
                 VStack(spacing: 0) {
-                    ForEach(Array(analysis.snapshots.enumerated()), id: \.element.id) { index, snapshot in
+                    ForEach(Array(analysis.snapshots.enumerated()), id: \.offset) { index, snapshot in
                         HStack(alignment: .firstTextBaseline) {
                             Text("\(index + 1)")
                                 .font(.system(size: 10, weight: .bold, design: .monospaced))

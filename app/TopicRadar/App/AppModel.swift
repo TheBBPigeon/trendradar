@@ -23,6 +23,7 @@ final class AppModel {
 
     var domainTerms: [String] = []
     var drafts: [Draft] = []
+    var draftStorageError: String?
 
     @ObservationIgnored private var didBoot = false
     private let domainTermsKey = "topicradar.domainTerms.v1"
@@ -37,7 +38,9 @@ final class AppModel {
         } else {
             self.domainTerms = AppConfig.defaultDomainTerms
         }
-        self.drafts = DraftStore.load()
+        let loadedDrafts = DraftStore.load()
+        self.drafts = loadedDrafts.drafts
+        self.draftStorageError = loadedDrafts.issue
     }
 
     func bootstrap() async {
@@ -157,6 +160,7 @@ final class AppModel {
         let cleanTags = TagNormalizer.deduplicated(tags)
         guard !cleanTitle.isEmpty, !cleanTags.isEmpty else { return nil }
 
+        let previousDrafts = drafts
         let now = Date()
         let record = analysis.evaluateDraft(title: cleanTitle, tags: cleanTags, now: now)
 
@@ -180,7 +184,11 @@ final class AppModel {
         }
 
         drafts.sort { $0.updatedAt > $1.updatedAt }
-        DraftStore.save(drafts)
+        guard DraftStore.save(drafts) else {
+            drafts = previousDrafts
+            draftStorageError = "草稿未能写入本机存储，请检查设备空间后重试。"
+            return nil
+        }
         return drafts.first(where: { $0.scoreRecords.last?.id == record.id })
     }
 
@@ -189,6 +197,7 @@ final class AppModel {
     @discardableResult
     func rescoreDraft(_ id: UUID) -> Draft? {
         guard let analysis, let index = drafts.firstIndex(where: { $0.id == id }) else { return nil }
+        let previousDrafts = drafts
         let now = Date()
         let record = analysis.evaluateDraft(
             title: drafts[index].title,
@@ -198,13 +207,21 @@ final class AppModel {
         drafts[index].scoreRecords.append(record)
         drafts[index].updatedAt = now
         drafts.sort { $0.updatedAt > $1.updatedAt }
-        DraftStore.save(drafts)
+        guard DraftStore.save(drafts) else {
+            drafts = previousDrafts
+            draftStorageError = "复评结果未能写入本机存储，请检查设备空间后重试。"
+            return nil
+        }
         return drafts.first(where: { $0.id == id })
     }
 
     func deleteDraft(_ id: UUID) {
+        let previousDrafts = drafts
         drafts.removeAll { $0.id == id }
-        DraftStore.save(drafts)
+        if !DraftStore.save(drafts) {
+            drafts = previousDrafts
+            draftStorageError = "草稿未能从本机存储中删除，请检查设备空间后重试。"
+        }
     }
 
     // MARK: - Derived UI helpers

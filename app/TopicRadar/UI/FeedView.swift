@@ -225,7 +225,7 @@ struct CoverThumb: View {
     var radius: CGFloat = 12
 
     var body: some View {
-        AsyncImage(url: URL(string: urlString)) { phase in
+        AsyncImage(url: RadarURLPolicy.coverURL(urlString)) { phase in
             switch phase {
             case .success(let image):
                 image

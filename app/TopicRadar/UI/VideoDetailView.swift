@@ -78,7 +78,7 @@ struct VideoDetailView: View {
     private func hero(video: VideoInsight, analysis: AnalysisData) -> some View {
         VStack(alignment: .leading, spacing: 13) {
             ZStack(alignment: .topLeading) {
-                AsyncImage(url: URL(string: video.item.coverURL)) { phase in
+                AsyncImage(url: RadarURLPolicy.coverURL(video.item.coverURL)) { phase in
                     switch phase {
                     case .success(let image):
                         image.resizable().scaledToFill()
@@ -355,7 +355,7 @@ struct VideoDetailView: View {
             }
             .buttonStyle(RadarPrimaryButtonStyle())
 
-            if let url = URL(string: video.item.url) {
+            if let url = RadarURLPolicy.videoURL(video.item.url) {
                 Link(destination: url) {
                     Label("在 B 站打开原视频", systemImage: "arrow.up.right.square")
                         .frame(maxWidth: .infinity)

@@ -44,7 +44,8 @@ enum Scoring {
 
         for item in items {
             let bvid = item.bvid
-            rankValues[bvid] = 100 * Double(n - item.rank + 1) / Double(n)
+            let rank = boundedRank(item.rank, count: n)
+            rankValues[bvid] = 100 * Double(n - rank + 1) / Double(n)
             viewValues[bvid] = log1p(max(Double(item.stats.views), 0))
 
             if item.stats.views > 0 {
@@ -61,18 +62,24 @@ enum Scoring {
         let coinPercentiles = percentiles(coinRates)
 
         let previousRanks: [String: Int] = previous.map { snapshot in
-            Dictionary(uniqueKeysWithValues: snapshot.items.map { ($0.bvid, $0.rank) })
+            let count = max(snapshot.items.count, 1)
+            return Dictionary(
+                snapshot.items.map { ($0.bvid, boundedRank($0.rank, count: count)) },
+                uniquingKeysWith: { first, _ in first }
+            )
         } ?? [:]
         let previousIsComparable: Bool = {
             guard let previous else { return false }
             let gap = current.capturedAt.timeIntervalSince(previous.capturedAt)
-            let allowed = TimeInterval(max(intervalMinutes, 1) * 2 * 60)
+            let minutes = boundedInterval(intervalMinutes)
+            let allowed = TimeInterval(minutes) * 2 * 60
             return gap > 0 && gap <= allowed + 60
         }()
 
         var result: [String: VideoScoreBreakdown] = [:]
         for item in items {
             let bvid = item.bvid
+            let rank = boundedRank(item.rank, count: n)
             let rankPct = rankValues[bvid]
             let viewPct = viewPercentiles[bvid]
             let likePct = likePercentiles[bvid]
@@ -81,7 +88,7 @@ enum Scoring {
 
             let trendPct: Double?
             if previousIsComparable, let previousRank = previousRanks[bvid] {
-                let raw = 50 + 50 * Double(previousRank - item.rank) / Double(n)
+                let raw = 50 + 50 * Double(previousRank - rank) / Double(n)
                 trendPct = min(100, max(0, raw))
             } else {
                 trendPct = nil
@@ -121,6 +128,16 @@ enum Scoring {
             )
         }
         return result
+    }
+
+    /// Keeps arithmetic safe even if a caller constructs `AnalysisData`
+    /// without going through `SeedLoader.validate`.
+    static func boundedRank(_ rank: Int, count: Int) -> Int {
+        min(max(rank, 1), max(count, 1))
+    }
+
+    static func boundedInterval(_ minutes: Int) -> Int {
+        min(max(minutes, 1), SeedLoader.maxIntervalMinutes)
     }
 
     /// Average-rank percentile (ties share the same percentile, 0...100).

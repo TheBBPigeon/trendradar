@@ -16,9 +16,11 @@ Output:
 from __future__ import annotations
 
 import json
+import re
 import statistics
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_DIR = ROOT / "data" / "bilibili_analyzer_snapshots"
@@ -27,19 +29,41 @@ CN = timezone(timedelta(hours=8))
 
 REPOSITORY = "https://github.com/BlackishGreen33/BiliBili-Analyzer/tree/result"
 SNAPSHOT_URL = "https://raw.githubusercontent.com/BlackishGreen33/BiliBili-Analyzer/result/result/{name}"
+VIDEO_URL_HOSTS = ("bilibili.com", "b23.tv")
+COVER_URL_HOSTS = ("hdslb.com", "biliimg.com", "bilibili.com")
 
 
 def iso_zoned(dt: datetime) -> str:
     return dt.astimezone(CN).isoformat(timespec="seconds")
 
 
-def as_int(value, default=0) -> int:
+def as_int(value, default=0, maximum=1_000_000_000_000) -> int:
     if isinstance(value, bool):
         return int(value)
     try:
-        return int(value)
-    except (TypeError, ValueError):
+        parsed = int(value)
+    except (TypeError, ValueError, OverflowError):
         return default
+    return min(max(parsed, 0), maximum)
+
+
+def allowed_https_url(value, hosts) -> str | None:
+    raw = str(value or "").strip()
+    try:
+        parsed = urlparse(raw)
+        host = (parsed.hostname or "").lower()
+        if (
+            parsed.scheme != "https"
+            or not host
+            or parsed.username is not None
+            or parsed.password is not None
+            or (parsed.port or 443) != 443
+            or not any(host == allowed or host.endswith("." + allowed) for allowed in hosts)
+        ):
+            return None
+        return parsed.geturl()
+    except ValueError:
+        return None
 
 
 def build_snapshot(path: Path) -> tuple[dict, datetime]:
@@ -56,43 +80,62 @@ def build_snapshot(path: Path) -> tuple[dict, datetime]:
     normalized = []
     seen = set()
     for raw in raw_videos:
+        if not isinstance(raw, dict):
+            continue
         bvid = str(raw.get("bvid") or "").strip()
-        if not bvid or bvid in seen:
+        if (
+            not bvid
+            or len(bvid) > 64
+            or not re.fullmatch(r"[A-Za-z0-9]+", bvid)
+            or bvid in seen
+        ):
             continue
         seen.add(bvid)
 
         tags_block = raw.get("tags") or {}
+        if not isinstance(tags_block, dict):
+            tags_block = {}
         ordinary_tags = tags_block.get("ordinaryTags") or []
+        if not isinstance(ordinary_tags, list):
+            ordinary_tags = []
         # Keep display order, trim, and drop an exact duplicate after trimming.
         tags = []
         tag_seen = set()
         for tag in ordinary_tags:
-            display = str(tag).strip()
+            display = str(tag).strip()[:64]
             key = display.casefold()
-            if display and key not in tag_seen:
+            if display and len(tags) < 64 and key not in tag_seen:
                 tag_seen.add(key)
                 tags.append(display)
 
-        category = str(tags_block.get("firstChannel") or "").strip()
-        subcategory = str(tags_block.get("secondChannel") or "").strip()
+        category = str(tags_block.get("firstChannel") or "").strip()[:64]
+        subcategory = str(tags_block.get("secondChannel") or "").strip()[:64]
         pubdate = raw.get("pubdate")
-        published = (
-            datetime.fromtimestamp(float(pubdate), tz=CN)
-            if isinstance(pubdate, (int, float)) and pubdate > 0
-            else None
+        published = None
+        if isinstance(pubdate, (int, float)) and pubdate > 0:
+            try:
+                published = datetime.fromtimestamp(float(pubdate), tz=CN)
+            except (OverflowError, OSError, ValueError):
+                published = None
+
+        title = str(raw.get("title") or "").strip()[:512] or "（无标题）"
+        author = str(raw.get("UP") or "").strip()[:128]
+        video_url = allowed_https_url(raw.get("url"), VIDEO_URL_HOSTS) or (
+            f"https://www.bilibili.com/video/{bvid}"
         )
+        cover_url = allowed_https_url(raw.get("cover"), COVER_URL_HOSTS) or ""
 
         normalized.append(
             {
                 "bvid": bvid,
                 "rank": len(normalized) + 1,
-                "title": str(raw.get("title") or "（无标题）").strip(),
-                "author": str(raw.get("UP") or "").strip(),
+                "title": title,
+                "author": author,
                 "category": category,
                 "subcategory": subcategory,
-                "url": str(raw.get("url") or f"https://www.bilibili.com/video/{bvid}"),
-                "coverURL": str(raw.get("cover") or ""),
-                "durationSeconds": as_int(raw.get("duration")),
+                "url": video_url,
+                "coverURL": cover_url,
+                "durationSeconds": as_int(raw.get("duration"), maximum=7 * 24 * 60 * 60),
                 "publishedAt": iso_zoned(published) if published else None,
                 "tags": tags,
                 "stats": {
