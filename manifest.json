@@ -1,7 +1,9 @@
 {
-  "schemaVersion": 1,
-  "version": "20261226T185314",
-  "generatedAt": "2026-12-27T16:09:24+08:00",
+  "schemaVersion": 2,
+  "version": "7c140119dfad1c9ba9ad89041a180751e6c768d9744a1968fd2f3be2fb340def",
+  "generatedAt": "2026-12-27T18:58:59+08:00",
   "dataAt": "2026-12-26T18:53:14+08:00",
-  "bundle": "v/20261226T185314/seed_bundle.json"
+  "bundle": "v/7c140119dfad1c9ba9ad89041a180751e6c768d9744a1968fd2f3be2fb340def/seed_bundle.json",
+  "bundleSHA256": "7c140119dfad1c9ba9ad89041a180751e6c768d9744a1968fd2f3be2fb340def",
+  "bundleBytes": 3291727
 }
