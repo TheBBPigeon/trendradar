@@ -76,12 +76,12 @@ struct RadarSplashView: View {
     var body: some View {
         VStack(spacing: 20) {
             Spacer()
-            RadarMark(size: 150, lineWidth: 1.4)
+            RadarMark(size: 150, lineWidth: 1.4, usesBrandGradient: true)
                 .padding(.bottom, 6)
             Text("TOPICRADAR")
                 .font(.system(size: 12, weight: .bold, design: .monospaced))
                 .tracking(4)
-                .foregroundStyle(RadarTheme.accent)
+                .foregroundStyle(RadarTheme.brandGradient)
             Text("自媒体热点选题雷达")
                 .font(.system(size: 28, weight: .heavy, design: .rounded))
                 .foregroundStyle(RadarTheme.text)

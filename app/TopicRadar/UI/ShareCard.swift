@@ -112,17 +112,23 @@ struct ShareCardView: View {
     var body: some View {
         ZStack {
             LinearGradient(
-                colors: [RadarTheme.backgroundDeep, Color(hex: 0x0C241A), RadarTheme.background],
+                colors: [Color(hex: 0x181426), Color(hex: 0x0D1628), RadarTheme.backgroundDeep],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
             RadialGradient(
-                colors: [RadarTheme.accent.opacity(0.16), .clear],
+                colors: [RadarTheme.accent.opacity(0.18), .clear],
                 center: .topTrailing,
                 startRadius: 5,
                 endRadius: 250
             )
-            RadarMark(size: 330, tint: RadarTheme.accent.opacity(0.34), lineWidth: 1)
+            RadialGradient(
+                colors: [RadarTheme.teal.opacity(0.14), .clear],
+                center: .bottomLeading,
+                startRadius: 10,
+                endRadius: 280
+            )
+            RadarMark(size: 330, lineWidth: 1, usesBrandGradient: true, brandOpacity: 0.32)
                 .offset(x: 95, y: -165)
 
             VStack(alignment: .leading, spacing: 0) {
@@ -131,7 +137,7 @@ struct ShareCardView: View {
                         Text("TOPICRADAR")
                             .font(.system(size: 10, weight: .bold, design: .monospaced))
                             .tracking(2.2)
-                            .foregroundStyle(RadarTheme.accent)
+                            .foregroundStyle(RadarTheme.brandGradient)
                         Text("草稿体检卡")
                             .font(.system(size: 18, weight: .heavy, design: .rounded))
                             .foregroundStyle(RadarTheme.text)
@@ -186,7 +192,7 @@ struct ShareCardView: View {
                                 ZStack(alignment: .leading) {
                                     Capsule().fill(Color.white.opacity(0.08))
                                     Capsule()
-                                        .fill(line.value == nil ? RadarTheme.muted.opacity(0.3) : RadarTheme.accent)
+                                        .fill(line.value == nil ? AnyShapeStyle(RadarTheme.muted.opacity(0.3)) : AnyShapeStyle(RadarTheme.brandGradient))
                                         .frame(width: max(2, geometry.size.width * CGFloat(min(100, max(0, line.value ?? 0)) / 100)))
                                 }
                             }

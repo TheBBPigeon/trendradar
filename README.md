@@ -25,6 +25,8 @@ App 有三个 Tab：
 
 另有标题写法、CoreML 标题意图、TF-IDF 关键词、B 站原链接和 1080×1440 分享卡。主界面只保留数据和操作，数据边界、评分口径与隐私声明统一放在右上角「说明」页。
 
+界面采用深色夜览配色：B 站粉 `#FB7299` 用于主操作与排名强调，B 站蓝 `#00AEEC` 用于标签和辅助信息，粉蓝渐变用于品牌字标、雷达标记与分享卡；应用图标和系统强调色同步。
+
 ## 运行
 
 用 Xcode 打开 [TopicRadar.xcodeproj](app/TopicRadar.xcodeproj)，选择 scheme `TopicRadar`、iPhone 16（iOS 18），直接 Run。

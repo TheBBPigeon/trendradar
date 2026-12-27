@@ -88,7 +88,7 @@ struct FeedView: View {
                 Text("TOPICRADAR")
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .tracking(1.8)
-                    .foregroundStyle(RadarTheme.accent)
+                    .foregroundStyle(RadarTheme.brandGradient)
                 Spacer()
                 RadarInfoButton { showingInfo = true }
             }
@@ -238,7 +238,12 @@ struct CoverThumb: View {
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
-                    RadarMark(size: min(width, height) * 0.7, tint: RadarTheme.secondary.opacity(0.5), lineWidth: 0.8)
+                    RadarMark(
+                        size: min(width, height) * 0.7,
+                        lineWidth: 0.8,
+                        usesBrandGradient: true,
+                        brandOpacity: 0.5
+                    )
                 }
             }
         }

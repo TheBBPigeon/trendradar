@@ -83,7 +83,7 @@ struct DraftListView: View {
                 Text("TOPICRADAR")
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .tracking(1.8)
-                    .foregroundStyle(RadarTheme.accent)
+                    .foregroundStyle(RadarTheme.brandGradient)
                 Spacer()
                 RadarInfoButton { showingInfo = true }
             }

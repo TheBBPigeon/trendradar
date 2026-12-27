@@ -89,7 +89,7 @@ struct VideoDetailView: View {
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
-                            RadarMark(size: 160, tint: RadarTheme.accent.opacity(0.48), lineWidth: 1.2)
+                            RadarMark(size: 160, lineWidth: 1.2, usesBrandGradient: true, brandOpacity: 0.48)
                         }
                     }
                 }

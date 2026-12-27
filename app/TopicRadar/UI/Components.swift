@@ -256,7 +256,7 @@ struct EmptyRadarView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            RadarMark(size: 78, tint: RadarTheme.accent, lineWidth: 1)
+            RadarMark(size: 78, lineWidth: 1, usesBrandGradient: true)
             Text(title)
                 .font(.system(size: 19, weight: .bold, design: .rounded))
                 .foregroundStyle(RadarTheme.text)
@@ -310,7 +310,7 @@ struct TagFlowText: View {
     var body: some View {
         Text(tags.prefix(limit).map { "#\($0)" }.joined(separator: "  "))
             .font(.system(size: 11.5, weight: .medium))
-            .foregroundStyle(RadarTheme.accent.opacity(0.78))
+            .foregroundStyle(RadarTheme.teal.opacity(0.88))
             .lineLimit(1)
     }
 }
