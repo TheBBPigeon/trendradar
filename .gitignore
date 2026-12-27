@@ -1,0 +1,17 @@
+.DS_Store
+
+# Xcode / build output
+DerivedData/
+build/
+*.xcuserstate
+xcuserdata/
+*.xcresult
+
+# Local secrets and server state
+.env
+.env.*
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+server/data/
+server/logs/
