@@ -496,7 +496,9 @@ struct DraftEditorView: View {
                 .font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(RadarTheme.text)
                 .tint(RadarTheme.accent)
-                .lineLimit(2...4)
+                // A 2-line minimum centers the empty prompt away from the
+                // caret; start with one line and grow as the title wraps.
+                .lineLimit(1...4)
                 .textFieldStyle(.plain)
                 .onChange(of: title) { _, newValue in
                     if newValue.count > 80 {
