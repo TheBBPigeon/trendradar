@@ -37,7 +37,13 @@ TopicRadar 将每日 B 站热门快照整理为可检索的选题样本：在榜
 
 ## 运行
 
-在 Xcode 中打开 [TopicRadar.xcodeproj](app/TopicRadar.xcodeproj)，选择 scheme `TopicRadar` 和 iPhone 16 模拟器后运行。真机运行需在 Xcode 签名设置中选择自己的开发团队。
+推荐直接打开仓库根目录的 [TopicRadar.xcworkspace](TopicRadar.xcworkspace)；它引用 [TopicRadar.xcodeproj](app/TopicRadar.xcodeproj)，也可以直接打开后者。
+
+1. 在 Xcode 顶部工具栏选择 scheme `TopicRadar`。
+2. 在 scheme 右侧的运行目标中选择 `iPhone 16`（iOS 18）模拟器。
+3. 点击左上角 Run 按钮，或按 `⌘R` 运行。
+
+如果运行目标中没有 iPhone 16：打开 Xcode 菜单 `Window > Devices and Simulators`（`⇧⌘2`），确认 `iPhone 16` 模拟器存在；也可以从 `Xcode > Open Developer Tool > Simulator` 启动 Simulator。真机运行需在 target 的 Signing & Capabilities 中选择自己的开发团队。
 
 ```bash
 cd app
